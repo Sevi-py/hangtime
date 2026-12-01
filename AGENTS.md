@@ -67,6 +67,12 @@ Then commit and push to `origin main` (the remote is https://github.com/Sevi-py/
   are. After touching shared files, check both `swift build` (backend) and the Xcode build.
 - `swift build` works on macOS too, for quick checks. Don't run the macOS-built `hangtimed` against Claude without a
   reason: it shares `~/Library/Caches/app.hangtime/claude-usage.json` with the app but not its backoff state.
-- Linux zips are named `hangtime-gnome-*.zip`. Never name a release asset `Hangtime*.zip` besides the macOS app:
-  the macOS updater picks the first one.
+- Linux release assets (built by `linux/package.sh --static --formats all`, attached by the release workflow) are
+  named `hangtime-gnome*` with no version: `hangtime-gnome-<arch>.zip`, `hangtime-gnome_<debarch>.deb`,
+  `hangtime-gnome.<arch>.rpm`, `hangtime-gnome-<arch>.pkg.tar.zst`. The install commands in `linux/README.md` use
+  `releases/latest/download/<name>`, so keep these names. Never name a release asset `Hangtime*.zip` besides the
+  macOS app: the macOS updater picks the first one.
+- Package changes: run `linux/tests/test-packages.sh` in distro containers (see `linux/README.md`, Packages).
+- Test the extension in a headless GNOME Shell (`gnome-shell --headless --virtual-monitor 1600x1000` in its own
+  D-Bus session and dconf), not in the user's running session.
 

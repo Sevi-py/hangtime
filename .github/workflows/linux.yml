@@ -1,6 +1,7 @@
 name: Linux
 
-# Builds the GNOME extension's backend (hangtimed) from the shared provider code and checks the extension.
+# Builds the GNOME extension's backend (hangtimed) from the shared provider code, packages it for the distros
+# (zip, .deb, .rpm, Arch), installs those packages in distro containers and checks the extension.
 on:
   push:
     branches: [main]
@@ -45,7 +46,7 @@ jobs:
         run: linux/tests/install-static-sdk.sh
 
       - name: Build and package
-        run: linux/package.sh --static
+        run: linux/package.sh --static --formats all
 
       - name: Smoke test
         run: |
@@ -73,8 +74,43 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: hangtime-gnome-${{ matrix.arch }}
-          path: dist/*.zip
+          path: dist/linux/*
           retention-days: 14
+
+  # The packages, installed the way linux/README.md tells users to (package manager, dependencies included).
+  packages:
+    name: Install on ${{ matrix.distro }} (${{ matrix.arch }})
+    needs: hangtimed
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+        distro:
+          - ubuntu:24.04
+          - ubuntu:26.04
+          - debian:trixie
+          - fedora:latest
+          - opensuse/tumbleweed
+          - archlinux:latest
+        exclude:
+          - arch: aarch64
+            distro: archlinux:latest   # no official arm64 image
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: hangtime-gnome-${{ matrix.arch }}
+          path: dist/linux
+      - name: Install, check and remove
+        run: |
+          case "${{ matrix.distro }}" in
+            fedora:*) image="registry.fedoraproject.org/${{ matrix.distro }}" ;;
+            opensuse/*) image="registry.opensuse.org/${{ matrix.distro }}" ;;
+            *) image="docker.io/library/${{ matrix.distro }}" ;;
+          esac
+          docker run --rm -v "$PWD:/src:ro" "$image" /src/linux/tests/test-packages.sh /src/dist/linux
 
   extension:
     name: Extension checks
@@ -92,4 +128,4 @@ jobs:
       - name: Logic tests
         run: node --import ./linux/tests/gi-stub.mjs linux/tests/logic.test.mjs
       - name: Scripts
-        run: bash -n linux/install.sh linux/package.sh linux/tests/install-static-sdk.sh
+        run: bash -n linux/install.sh linux/package.sh linux/tests/install-static-sdk.sh linux/tests/test-packages.sh linux/packaging/postinstall.sh

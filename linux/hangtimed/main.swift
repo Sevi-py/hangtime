@@ -19,7 +19,9 @@ import Foundation
 /// The packaged version lives in the extension's metadata.json (`<extension>/bin/hangtimed` → `<extension>/metadata.json`),
 /// which the build script stamps with MARKETING_VERSION from project.yml.
 let hangtimeVersion: String = {
-    let exe = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
+    // /proc/self/exe also works when started through PATH or the /usr/bin/hangtimed symlink of distro packages.
+    let path = (try? FileManager.default.destinationOfSymbolicLink(atPath: "/proc/self/exe")) ?? CommandLine.arguments[0]
+    let exe = URL(fileURLWithPath: path).resolvingSymlinksInPath()
     let meta = exe.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("metadata.json")
     guard let d = try? Data(contentsOf: meta), let o = JSON.object(d), let v = o["version-name"] as? String else { return "dev" }
     return v

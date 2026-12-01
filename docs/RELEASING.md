@@ -13,7 +13,14 @@ A release ships only when `MARKETING_VERSION` in `project.yml` changes on `main`
 
 1. builds, signs and notarizes the zip and DMG,
 2. tags `v1.2.0` and creates the GitHub release with generated notes,
-3. updates the cask in [Sevi-py/homebrew-tap](https://github.com/Sevi-py/homebrew-tap).
+3. updates the cask in [Sevi-py/homebrew-tap](https://github.com/Sevi-py/homebrew-tap),
+4. builds the GNOME extension for Linux (x86_64 and ARM64) as a zip, `.deb`, `.rpm` and Arch package, installs them
+   on Ubuntu, Fedora and Arch, and attaches them to the release (`hangtime-gnome*`, plus `SHA256SUMS-linux`).
+
+`--local` releases skip the release workflow, so they have no Linux packages. Build them on Linux with
+`linux/package.sh --static --formats all` (once per architecture) and add them with
+`gh release upload v1.2.0 dist/linux/*`, or download them from the latest run of the Linux workflow
+([`linux.yml`](../.github/workflows/linux.yml)), which builds the same packages for every push to `main`.
 
 Every other push only runs CI ([`ci.yml`](../.github/workflows/ci.yml)), which builds a universal binary using
 Xcode's compilation cache.

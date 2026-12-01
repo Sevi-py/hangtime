@@ -1,0 +1,65 @@
+# Distro packages (.deb, .rpm, Arch) for Hangtime for GNOME, built by linux/package.sh with nFPM.
+# The extension is installed system-wide. ${STAGE} (filled in by package.sh) is the staged extension with bin/hangtimed;
+# other paths are relative to the repository root, where package.sh runs nfpm.
+name: hangtime-gnome
+arch: ${NFPM_ARCH}
+platform: linux
+version: ${VERSION}
+release: 1
+section: gnome
+priority: optional
+maintainer: Sevi-py <https://github.com/Sevi-py/hangtime>
+vendor: Hangtime
+homepage: https://github.com/Sevi-py/hangtime
+license: MIT
+description: |-
+  See what's left of your AI coding subscriptions in the GNOME top bar.
+  Hangtime shows the session, weekly and model limits of Claude Code, Codex, Grok CLI and
+  Antigravity, with even-pace markers, banked resets, reset alerts, a daily usage chart and
+  an activity heatmap. It uses each CLI's own login and only talks to the providers.
+
+depends:
+  - gnome-shell
+
+overrides:
+  deb:
+    depends:
+      - gnome-shell (>= 46)
+    recommends:
+      - libsecret-tools
+  rpm:
+    depends:
+      - gnome-shell >= 46
+    recommends:
+      - /usr/bin/secret-tool
+  archlinux:
+    suggests:
+      - "libsecret: Antigravity sign-in (secret-tool)"
+
+contents:
+  - src: ${STAGE}/
+    dst: /usr/share/gnome-shell/extensions/hangtime@sevi-py.github.io/
+    type: tree
+  # `hangtimed dump` and friends from a terminal.
+  - src: /usr/share/gnome-shell/extensions/hangtime@sevi-py.github.io/bin/hangtimed
+    dst: /usr/bin/hangtimed
+    type: symlink
+  - src: LICENSE
+    dst: /usr/share/licenses/hangtime-gnome/LICENSE
+    packager: rpm
+  - src: LICENSE
+    dst: /usr/share/licenses/hangtime-gnome/LICENSE
+    packager: archlinux
+  - src: LICENSE
+    dst: /usr/share/doc/hangtime-gnome/copyright
+    packager: deb
+
+scripts:
+  postinstall: linux/packaging/postinstall.sh
+
+archlinux:
+  packager: Sevi-py <https://github.com/Sevi-py/hangtime>
+
+rpm:
+  group: User Interface/Desktops
+  summary: What's left of your AI coding subscriptions, in the GNOME top bar
