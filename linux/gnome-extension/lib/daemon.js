@@ -6,6 +6,14 @@ import GLib from 'gi://GLib';
 
 const encoder = new TextEncoder();
 
+function closeQuietly(stream) {
+    stream?.close_async(GLib.PRIORITY_DEFAULT, null, (st, res) => {
+        try {
+            st.close_finish(res);
+        } catch {}
+    });
+}
+
 export class DaemonClient {
     /**
      * @param {object} params
@@ -71,12 +79,19 @@ export class DaemonClient {
             try {
                 [line] = s.read_line_finish_utf8(res);
             } catch (e) {
-                if (!e.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED))
-                    console.debug(`Hangtime: reading from hangtimed failed: ${e.message}`);
+                if (e.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED)) {
+                    closeQuietly(stream);   // stopped: release the pipe now that no read is pending
+                } else {
+                    // Don't sit on stale data: stop it, the exit handler restarts it.
+                    console.warn(`Hangtime: reading from hangtimed failed: ${e.message}`);
+                    this._proc?.force_exit();
+                }
                 return;
             }
-            if (line === null)
-                return;   // EOF
+            if (line === null) {
+                closeQuietly(stream);   // EOF
+                return;
+            }
             if (line.length > 0) {
                 try {
                     this._onMessage(JSON.parse(line));
@@ -123,10 +138,13 @@ export class DaemonClient {
             return;
         this._writing = true;
         const stdin = this._stdin;
-        const bytes = new GLib.Bytes(this._queue.shift());
-        stdin.write_bytes_async(bytes, GLib.PRIORITY_DEFAULT, this._cancellable, (s, res) => {
+        const chunk = this._queue.shift();
+        stdin.write_bytes_async(new GLib.Bytes(chunk), GLib.PRIORITY_DEFAULT, this._cancellable, (s, res) => {
             try {
-                s.write_bytes_finish(res);
+                const written = s.write_bytes_finish(res);
+                // Pipes can take less than asked; the rest goes first next time.
+                if (written < chunk.length)
+                    this._queue.unshift(chunk.subarray(written));
             } catch (e) {
                 if (!e.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED))
                     console.debug(`Hangtime: writing to hangtimed failed: ${e.message}`);
@@ -135,6 +153,8 @@ export class DaemonClient {
             this._writing = false;
             if (this._stdin === stdin)
                 this._flush();
+            else
+                closeQuietly(stdin);   // stopped while this write was pending
         });
     }
 
@@ -146,15 +166,15 @@ export class DaemonClient {
         }
         this._cancellable?.cancel();
         const proc = this._proc;
+        const stdin = this._stdin;
         this._proc = null;
         this._stdin = null;
+        this._stdout = null;
         this._queue = [];
-        if (proc) {
-            // Closing stdin makes it exit cleanly; SIGTERM in case it's busy.
-            try {
-                proc.get_stdin_pipe()?.close(null);
-            } catch {}
-            proc.send_signal(15);
-        }
+        // stdout is closed by the (now cancelled) pending read; stdin here unless a write is still pending,
+        // whose callback closes it. Closing stdin makes hangtimed exit; SIGTERM in case it's busy.
+        if (!this._writing)
+            closeQuietly(stdin);
+        proc?.send_signal(15);
     }
 }

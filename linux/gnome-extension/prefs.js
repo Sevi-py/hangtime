@@ -101,7 +101,7 @@ export default class HangtimePreferences extends ExtensionPreferences {
         {type: 'd'}));
         page.add(refresh);
 
-        const fmt = group('Dates & Times');
+        const fmt = group('Dates and Times');
         fmt.add(comboRow(s, 'reset-display', 'Reset times', [
             ['relative', 'Countdown'], ['absolute', 'Date & time'], ['both', 'Both'],
         ]));
@@ -133,14 +133,19 @@ export default class HangtimePreferences extends ExtensionPreferences {
                 if (!order.includes(p))
                     order.push(p);
             order.forEach((p, i) => {
-                const row = this._providerRow(s, p, i, order, build);
+                const row = this._providerRow(s, p, i, order, rebuild);
                 grp.add(row);
                 rows.push(row);
             });
         };
+        let update = () => {};
+        const rebuild = () => {
+            build();
+            update();
+        };
         build();
 
-        const update = () => {
+        update = () => {
             const inf = info(s).providers ?? {};
             for (const row of rows) {
                 const pi = inf[row._provider];
@@ -162,7 +167,8 @@ export default class HangtimePreferences extends ExtensionPreferences {
 
     _providerRow(s, p, index, order, rebuild) {
         const meta = PROVIDERS[p];
-        const row = new Adw.ExpanderRow({title: meta.name});
+        // Subtitles come from the CLIs (versions, accounts): plain text, not markup.
+        const row = new Adw.ExpanderRow({title: meta.name, use_markup: false});
         row._provider = p;
         row.add_prefix(new Gtk.Image({gicon: this._icon(`${p}-symbolic`), pixel_size: 18}));
 

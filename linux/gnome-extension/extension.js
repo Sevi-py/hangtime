@@ -111,6 +111,11 @@ export default class HangtimeExtension extends Extension {
         this._daemon?.send(cmd);
     }
 
+    showPreferences() {
+        this._indicator?.menu.close();
+        this.openPreferences();
+    }
+
     refresh(force) {
         this.send({cmd: 'refresh', history: force, force});
     }
@@ -206,7 +211,7 @@ export default class HangtimeExtension extends Extension {
         switch (msg.type) {
         case 'state':
             this.state = msg;
-            this._indicator?.update();
+            this._indicator?.update({fromDaemon: true});
             this._shareInfo(msg);
             break;
         case 'toast':

@@ -83,7 +83,7 @@ export const HangtimeIndicator = GObject.registerClass(
 class HangtimeIndicator extends PanelMenu.Button {
     /**
      * @param {object} ctl - the extension: `settings`, `state`, `daemonStatus`, `send(cmd)`, `icon(name)`,
-     *   `formatter`, `openPreferences()`, `refresh(force)`.
+     *   `formatter`, `showPreferences()`, `refresh(force)`.
      */
     _init(ctl) {
         super._init(0.5, 'Hangtime', false);
@@ -93,7 +93,8 @@ class HangtimeIndicator extends PanelMenu.Button {
         this._toast = null;
         this._toastId = 0;
         this._tickId = 0;
-        this._dirty = true;
+        this._idleId = 0;
+        this._contentKey = null;
 
         this._panelBox = new St.BoxLayout({style_class: 'hangtime-panel-box', y_align: Clutter.ActorAlign.CENTER});
         this.add_child(this._panelBox);
@@ -123,7 +124,7 @@ class HangtimeIndicator extends PanelMenu.Button {
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
         this._refreshItem = new StayOpenItem('Refresh Now', 'view-refresh-symbolic', () => ctl.refresh(true));
         this.menu.addMenuItem(this._refreshItem);
-        this.menu.addAction('Settings', () => ctl.openPreferences(), 'emblem-system-symbolic');
+        this.menu.addAction('Settings', () => ctl.showPreferences(), 'emblem-system-symbolic');
 
         this.menu.connect('open-state-changed', (_m, open) => {
             if (open) {
@@ -146,13 +147,23 @@ class HangtimeIndicator extends PanelMenu.Button {
         this.updatePanel();
     }
 
-    /** Re-render after a state or settings change (the menu only while it's open). */
-    update() {
+    /**
+     * Re-render after a state or settings change (the menu only while it's open). Daemon updates that only change
+     * the header (refreshing, last refresh) leave the content alone, so a click in progress isn't lost.
+     */
+    update({fromDaemon = false} = {}) {
         this.updatePanel();
         if (this.menu.isOpen)
-            this._renderMenu();
-        else
-            this._dirty = true;
+            this._renderMenu({onlyIfChanged: fromDaemon});
+    }
+
+    /** What the menu content shows, minus the header, to skip rebuilding when nothing changed. */
+    _key() {
+        const st = this._ctl.state;
+        if (!st)
+            return `none|${this._ctl.daemonStatus?.error ?? ''}`;
+        return JSON.stringify([st.providers, st.visible, st.busy, st.armed, st.history?.updatedAt, st.loadingHistory,
+            st.refreshing && !(st.visible ?? []).length, this._ctl.daemonStatus?.error ?? null]);
     }
 
     _fitHeight() {
@@ -260,13 +271,16 @@ class HangtimeIndicator extends PanelMenu.Button {
         this._toastBox.add_child(close);
     }
 
-    _renderMenu() {
-        this._dirty = false;
+    _renderMenu({onlyIfChanged = false} = {}) {
         const st = this._ctl.state;
         const status = this._ctl.daemonStatus;
         this._updated.text = !st ? '' : st.demo ? 'Demo data'
             : st.refreshing ? 'Updating…' : st.lastRefresh ? `Updated ${Fmt.ago(st.lastRefresh)}` : '';
         this._refreshItem.setSensitive?.(!st?.refreshing);
+        const key = this._key();
+        if (onlyIfChanged && key === this._contentKey)
+            return;
+        this._contentKey = key;
 
         const vadj = this._scroll.vadjustment ?? this._scroll.get_vscroll_bar?.()?.get_adjustment?.();
         const scrollY = vadj?.value ?? 0;
@@ -281,7 +295,7 @@ class HangtimeIndicator extends PanelMenu.Button {
                 this._content.add_child(this._message(
                     st.refreshing ? 'Looking for CLIs…' : 'No supported CLIs found',
                     'Install Claude Code, Codex, Grok or Antigravity, or set a custom command in Settings.',
-                    st.refreshing ? null : ['Open Settings', () => this._ctl.openPreferences()]));
+                    st.refreshing ? null : ['Open Settings', () => this._ctl.showPreferences()]));
             }
             visible.forEach((p, i) => {
                 if (i > 0)
@@ -296,11 +310,13 @@ class HangtimeIndicator extends PanelMenu.Button {
             if (status?.error)
                 this._content.add_child(this._daemonProblem(status.error));
         }
-        if (vadj)
-            GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+        if (vadj && !this._idleId) {
+            this._idleId = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+                this._idleId = 0;
                 vadj.value = scrollY;
                 return GLib.SOURCE_REMOVE;
             });
+        }
     }
 
     _message(title, body, action = null) {
@@ -666,7 +682,9 @@ class HangtimeIndicator extends PanelMenu.Button {
             GLib.source_remove(this._tickId);
         if (this._toastId)
             GLib.source_remove(this._toastId);
-        this._tickId = this._toastId = 0;
+        if (this._idleId)
+            GLib.source_remove(this._idleId);
+        this._tickId = this._toastId = this._idleId = 0;
         super.destroy();
     }
 });
