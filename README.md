@@ -43,7 +43,14 @@ Hangtime keeps itself up to date (through `brew upgrade` if you installed it wit
 in Settings → General → Updates.
 
 **Linux (GNOME 46+)**: Hangtime also runs as a GNOME Shell extension in the top bar, built from the same provider
-code. See [linux/README.md](linux/README.md) for installing it and what differs from macOS.
+code. Releases have `.deb`, `.rpm` and Arch packages plus a zip for any other distribution. For example, on Fedora:
+
+```sh
+sudo dnf install "https://github.com/Sevi-py/hangtime/releases/latest/download/hangtime-gnome.$(uname -m).rpm"
+```
+
+[linux/README.md](linux/README.md#install) has the command for Ubuntu, Debian, openSUSE, Arch and the rest, and what
+differs from macOS.
 
 ## Features
 

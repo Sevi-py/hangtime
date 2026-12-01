@@ -3,7 +3,8 @@
 What's left of your AI coding subscriptions, in the GNOME top bar: the same limits, even-pace markers, banked
 resets, history chart and heatmap as the macOS menu bar app.
 
-Requires GNOME 46 or later (Ubuntu 24.04+, Fedora 40+, Debian 13+, Arch).
+Requires GNOME 46 or later: Ubuntu 24.04+, Debian 13+, Fedora 40+, RHEL 10 and its rebuilds, openSUSE Tumbleweed
+and Leap 16, Arch, and other distributions with a current GNOME.
 
 ## How it's built
 
@@ -27,31 +28,103 @@ The protocol is documented at the top of `linux/hangtimed/main.swift`.
 
 ## Install
 
-**From a release:** download `hangtime-gnome-<version>-<arch>.zip` and run
+Every [release](https://github.com/Sevi-py/hangtime/releases/latest) has packages for x86_64 and ARM64. Pick the
+command for your distribution; each one installs the newest release.
+
+**Ubuntu 24.04+, Debian 13+** (and other GNOME distributions based on them)
+
+```sh
+wget -O /tmp/hangtime-gnome.deb "https://github.com/Sevi-py/hangtime/releases/latest/download/hangtime-gnome_$(dpkg --print-architecture).deb"
+sudo apt install /tmp/hangtime-gnome.deb
+```
+
+**Fedora 40+, RHEL / CentOS Stream / AlmaLinux / Rocky Linux 10**
+
+```sh
+sudo dnf install "https://github.com/Sevi-py/hangtime/releases/latest/download/hangtime-gnome.$(uname -m).rpm"
+```
+
+**openSUSE Tumbleweed, Slowroll, Leap 16**
+
+```sh
+sudo zypper install --allow-unsigned-rpm "https://github.com/Sevi-py/hangtime/releases/latest/download/hangtime-gnome.$(uname -m).rpm"
+```
+
+**Arch Linux, Manjaro, EndeavourOS**
+
+```sh
+curl -fL -o /tmp/hangtime-gnome.pkg.tar.zst "https://github.com/Sevi-py/hangtime/releases/latest/download/hangtime-gnome-$(uname -m).pkg.tar.zst"
+sudo pacman -U /tmp/hangtime-gnome.pkg.tar.zst
+```
+
+**Any other distribution** (Fedora Silverblue and other atomic desktops, NixOS, Gentoo, Void, Solus, …): install it
+for your user only. The backend is a static binary, so it runs everywhere.
+
+```sh
+curl -fL -o /tmp/hangtime-gnome.zip "https://github.com/Sevi-py/hangtime/releases/latest/download/hangtime-gnome-$(uname -m).zip"
+gnome-extensions install --force /tmp/hangtime-gnome.zip
+```
+
+**Then turn it on.** GNOME Shell only loads new extensions at login: log out and back in, then turn Hangtime on in
+the Extensions app, or run
+
+```sh
+gnome-extensions enable hangtime@sevi-py.github.io
+```
+
+To **update**, run the same commands again and log out and back in. The distribution packages install the
+extension for all users (`/usr/share/gnome-shell/extensions/`) and add `hangtimed` to `/usr/bin`; if a per-user copy
+exists too (`~/.local/share/gnome-shell/extensions/`), GNOME uses that one.
+
+| | Uninstall |
+| --- | --- |
+| Ubuntu, Debian | `sudo apt remove hangtime-gnome` |
+| Fedora, RHEL | `sudo dnf remove hangtime-gnome` |
+| openSUSE | `sudo zypper remove hangtime-gnome` |
+| Arch | `sudo pacman -R hangtime-gnome` |
+| per-user zip | `gnome-extensions uninstall hangtime@sevi-py.github.io` |
+
+Settings stay in dconf (`/org/gnome/shell/extensions/hangtime/`) and caches in `~/.cache/app.hangtime`.
+
+Antigravity's login is read with `secret-tool`. The `.deb` and `.rpm` packages pull it in; on Arch it's in
+`libsecret`, which GNOME normally installs already.
+
+### From source
+
+Install Swift 6 with [swiftly](https://www.swift.org/install/linux/), then
 
 ```sh
 git clone https://github.com/Sevi-py/hangtime.git && cd hangtime
-linux/install.sh --zip ~/Downloads/hangtime-gnome-<version>-x86_64.zip
-```
-
-or `gnome-extensions install --force hangtime-gnome-<version>-x86_64.zip`, then log out and back in and enable
-Hangtime in the Extensions app.
-
-**From source:** install Swift 6 ([swiftly](https://www.swift.org/install/linux/) is easiest), then
-
-```sh
 linux/install.sh
 ```
 
-It builds `hangtimed`, installs the extension to `~/.local/share/gnome-shell/extensions/hangtime@sevi-py.github.io`
-and enables it. GNOME Shell on Wayland only loads new extension code at login, so log out and back in after the
-first install and after updates that change the extension. The backend is restarted right away.
+On Fedora 41 and later, swiftly needs `swiftly init --platform fedora39` and these packages:
+`sudo dnf install gcc glibc-devel libcurl-devel libedit-devel libicu-devel sqlite-devel libuuid-devel libxml2-devel python3-devel libstdc++-devel libstdc++-static`.
 
-`linux/install.sh --uninstall` removes it.
+`install.sh` builds `hangtimed`, installs the extension for your user
+(`~/.local/share/gnome-shell/extensions/hangtime@sevi-py.github.io`) and enables it. GNOME Shell on Wayland only
+loads new extension code at login, so log out and back in after the first install and after updates that change the
+extension. The backend is restarted right away. `linux/install.sh --uninstall` removes it, and
+`linux/install.sh --zip <file>` installs a downloaded release zip.
 
-For a fully static `hangtimed` that runs on any distro (what releases ship), install Swift's
-[static Linux SDK](https://www.swift.org/documentation/articles/static-linux-getting-started.html)
-(`linux/tests/install-static-sdk.sh` does that for the installed toolchain) and run `linux/package.sh --static`.
+### Packages
+
+`linux/package.sh` builds the zip; `--formats all` also builds the `.deb`, `.rpm` and Arch package (with
+[nFPM](https://nfpm.goreleaser.com), downloaded to `.build/tools` when it isn't installed). Releases use
+`--static`, a fully static `hangtimed` linked against musl that runs on any distribution: install Swift's
+[static Linux SDK](https://www.swift.org/documentation/articles/static-linux-getting-started.html) first
+(`linux/tests/install-static-sdk.sh` does that for the installed toolchain).
+
+```sh
+linux/package.sh --static --formats all     # → dist/linux/
+```
+
+`linux/tests/test-packages.sh` installs them with the distribution's package manager, checks them and removes them
+again. CI runs it on Ubuntu 24.04 and 26.04, Debian 13, Fedora, openSUSE Tumbleweed and Arch, on x86_64 and ARM64:
+
+```sh
+podman run --rm -v "$PWD:/src:ro,z" fedora:latest /src/linux/tests/test-packages.sh /src/dist/linux
+```
 
 ## Where things are on Linux
 
@@ -68,7 +141,7 @@ For a fully static `hangtimed` that runs on any distro (what releases ship), ins
 | Settings | UserDefaults | GSettings / dconf |
 
 Not on Linux: desktop widgets and the Control Center control (GNOME has no equivalent), the Dashboard window,
-and the in-app updater (update with `linux/install.sh` or a new release zip).
+and the in-app updater (update with your package manager, see [Install](#install)).
 
 ## Development
 

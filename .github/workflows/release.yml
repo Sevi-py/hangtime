@@ -137,8 +137,9 @@ jobs:
           rm -f "$RUNNER_TEMP/AuthKey.p8" "$RUNNER_TEMP/tap_key"
           security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true
 
-  # GNOME extension zips, attached to the release the macOS job just published. Named hangtime-gnome-*.zip (lowercase),
-  # so the macOS updater, which looks for Hangtime*.zip, never picks them up.
+  # GNOME extension zips and distro packages, attached to the release the macOS job just published. All named
+  # hangtime-gnome* (lowercase), so the macOS updater, which looks for Hangtime*.zip, never picks them up. The names
+  # carry no version, so the install commands in linux/README.md can use releases/latest/download/<name>.
   linux:
     name: Linux extension ${{ needs.check.outputs.version }} (${{ matrix.arch }})
     needs: [check, release]
@@ -163,16 +164,38 @@ jobs:
       - name: Install Swift's static Linux SDK
         run: linux/tests/install-static-sdk.sh
       - name: Build and package
-        run: linux/package.sh --static
+        run: linux/package.sh --static --formats all
       - uses: actions/upload-artifact@v4
         with:
           name: hangtime-gnome-${{ matrix.arch }}
-          path: dist/*.zip
+          path: dist/linux/*
           retention-days: 14
+
+  # Install the packages before they're published (the full distro matrix runs in linux.yml).
+  linux-test:
+    name: Install on ${{ matrix.image }} (${{ matrix.arch }})
+    needs: linux
+    strategy:
+      matrix:
+        include:
+          - {arch: x86_64, runner: ubuntu-24.04, image: docker.io/library/ubuntu:24.04}
+          - {arch: x86_64, runner: ubuntu-24.04, image: registry.fedoraproject.org/fedora:latest}
+          - {arch: x86_64, runner: ubuntu-24.04, image: docker.io/library/archlinux:latest}
+          - {arch: aarch64, runner: ubuntu-24.04-arm, image: docker.io/library/ubuntu:24.04}
+          - {arch: aarch64, runner: ubuntu-24.04-arm, image: registry.fedoraproject.org/fedora:latest}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: hangtime-gnome-${{ matrix.arch }}
+          path: dist/linux
+      - run: docker run --rm -v "$PWD:/src:ro" "${{ matrix.image }}" /src/linux/tests/test-packages.sh /src/dist/linux
 
   linux-publish:
     name: Attach Linux extension to ${{ needs.check.outputs.version }}
-    needs: [check, linux]
+    needs: [check, linux, linux-test]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -186,5 +209,5 @@ jobs:
           VERSION: ${{ needs.check.outputs.version }}
         run: |
           cd dist
-          sha256sum hangtime-gnome-*.zip > SHA256SUMS-linux
-          gh release upload "v$VERSION" hangtime-gnome-*.zip SHA256SUMS-linux --clobber --repo "${{ github.repository }}"
+          sha256sum hangtime-gnome* > SHA256SUMS-linux
+          gh release upload "v$VERSION" hangtime-gnome* SHA256SUMS-linux --clobber --repo "${{ github.repository }}"
