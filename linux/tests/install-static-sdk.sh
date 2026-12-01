@@ -10,7 +10,7 @@ fi
 TMP=$(mktemp -d)
 for BUNDLE in 0.1.0 0.0.1; do
   URL="https://download.swift.org/swift-${V}-release/static-sdk/swift-${V}-RELEASE/swift-${V}-RELEASE_static-linux-${BUNDLE}.artifactbundle.tar.gz"
-  if curl -fsSL "$URL" -o "$TMP/sdk.tar.gz"; then
+  if curl -fsSL --retry 3 "$URL" -o "$TMP/sdk.tar.gz"; then
     swift sdk install "$TMP/sdk.tar.gz"
     swift sdk list
     exit 0

@@ -30,7 +30,7 @@ let excluded = [
     "AGENTS.md", "LICENSE", "README.md", "project.yml", "Config", "Hangtime.xcodeproj", "Resources", "Widgets", "docs",
     "scripts", "App/Debug", "App/HangtimeApp.swift", "App/Model", "App/Views", "App/Support/SelfInstaller.swift",
     "App/Support/Updater.swift", "Shared/Brand.xcassets", "Shared/Components.swift", "Shared/DarwinNotify.swift",
-    "linux/gnome-extension", "linux/install.sh", "linux/package.sh", "linux/README.md", "linux/tests",
+    "linux/gnome-extension", "linux/install.sh", "linux/package.sh", "linux/packaging", "linux/README.md", "linux/tests",
 ] + ["build", "dist"].filter {
     FileManager.default.fileExists(atPath: URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent($0).path)
 }
