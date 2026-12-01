@@ -22,6 +22,7 @@
 # musl. Otherwise it's built against this system's glibc with the Swift runtime linked in. Distro packages are
 # built with nFPM (https://nfpm.goreleaser.com); it's downloaded to .build/tools if it isn't on PATH.
 set -euo pipefail
+shopt -s inherit_errexit   # also stop on errors inside $(…)
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
@@ -118,8 +119,8 @@ nfpm_bin() {
     local tarball="nfpm_${NFPM_VERSION}_Linux_${goarch}.tar.gz"
     echo "Downloading nFPM $NFPM_VERSION…" >&2
     mkdir -p "$dir"
-    curl -fsSL "$base/$tarball" -o "$dir/$tarball"
-    curl -fsSL "$base/checksums.txt" -o "$dir/checksums.txt"
+    curl -fsSL --retry 5 --retry-all-errors "$base/$tarball" -o "$dir/$tarball"
+    curl -fsSL --retry 5 --retry-all-errors "$base/checksums.txt" -o "$dir/checksums.txt"
     (cd "$dir" && grep " $tarball\$" checksums.txt | sha256sum -c --quiet) >&2
     tar -xzf "$dir/$tarball" -C "$dir" nfpm
     rm -f "$dir/$tarball"
