@@ -1,5 +1,7 @@
 import Foundation
+#if !os(Linux)
 import AppKit
+#endif
 
 /// Codex: talks to the CLI's own `codex app-server` (JSON-RPC over stdio). Using the CLI's
 /// protocol instead of private HTTP endpoints means auth refresh, account selection and
@@ -166,7 +168,11 @@ struct CodexProvider: UsageProvider {
         guard let urlString = JSON.string(r["authUrl"]), let url = URL(string: urlString) else {
             throw ShellError.failed("Codex did not return a login URL.")
         }
+        #if os(Linux)
+        await Platform.open(url)
+        #else
         await MainActor.run { _ = NSWorkspace.shared.open(url) }
+        #endif
         let result = await withTaskGroup(of: (Bool, String?)?.self) { group in
             group.addTask { for await v in completed { return v }; return nil }
             group.addTask { try? await Task.sleep(for: .seconds(600)); return nil }

@@ -1,5 +1,10 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+#if !os(Linux)
 import Security
+#endif
 
 /// Reads usage from T3 Code's local server (`server.getUsageSummary` over its WebSocket RPC).
 /// T3 Code already scans every provider's history, prices it, and de-duplicates sources, so when it
@@ -45,6 +50,30 @@ enum T3CodeHistory {
 
     private static let service = "app.hangtime.t3code"
 
+    #if os(Linux)
+    /// Linux: a private file (0600) in `$XDG_CONFIG_HOME/hangtime`. The token is read-only (`diagnostics:read`)
+    /// and only works against the local T3 Code server.
+    private static var tokenURL: URL {
+        let env = ProcessInfo.processInfo.environment
+        let base = env["XDG_CONFIG_HOME"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config")
+        return base.appendingPathComponent("hangtime/t3-token")
+    }
+
+    static func storedToken() -> String? {
+        guard let d = try? Data(contentsOf: tokenURL) else { return nil }
+        let s = String(decoding: d, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        return s.isEmpty ? nil : s
+    }
+
+    static func store(token: String?) {
+        let url = tokenURL
+        guard let token else { try? FileManager.default.removeItem(at: url); return }
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
+                                                 attributes: [.posixPermissions: 0o700])
+        FileManager.default.createFile(atPath: url.path, contents: Data(token.utf8), attributes: [.posixPermissions: 0o600])
+    }
+    #else
     static func storedToken() -> String? {
         let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
                                 kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
@@ -62,6 +91,7 @@ enum T3CodeHistory {
         add[kSecAttrLabel as String] = "Hangtime – T3 Code usage access"
         SecItemAdd(add as CFDictionary, nil)
     }
+    #endif
 
     static var revokedByUser: Bool { UserDefaults.standard.bool(forKey: "t3AccessRevoked") }
     private static var sessionID: String? {

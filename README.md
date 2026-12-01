@@ -42,6 +42,9 @@ open it and drag Hangtime to Applications. Builds are signed with Developer ID a
 Hangtime keeps itself up to date (through `brew upgrade` if you installed it with Homebrew). You can turn that off
 in Settings → General → Updates.
 
+**Linux (GNOME 46+)**: Hangtime also runs as a GNOME Shell extension in the top bar, built from the same provider
+code. See [linux/README.md](linux/README.md) for installing it and what differs from macOS.
+
 ## Features
 
 - **Menu bar**: what's left per provider, or only your tightest limit, as text or mini rings. Click it for a

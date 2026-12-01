@@ -52,3 +52,9 @@ Besides the provider endpoints above, Hangtime only talks to:
 - `raw.githubusercontent.com`, for LiteLLM's model prices.
 
 The widget extension is sandboxed without network access. It reads what the app shares through an app group.
+
+## Linux
+
+The GNOME extension's backend runs the same provider code. Where credentials and state live on Linux is listed in
+[linux/README.md](../linux/README.md#where-things-are-on-linux).
+

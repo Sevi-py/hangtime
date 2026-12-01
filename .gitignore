@@ -20,3 +20,7 @@ xcuserdata/
 
 # Release artifacts
 dist/
+
+# Linux (SwiftPM build output, compiled extension schemas)
+linux/gnome-extension/bin/
+linux/gnome-extension/schemas/gschemas.compiled

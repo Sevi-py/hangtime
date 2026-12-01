@@ -7,6 +7,15 @@ public enum SharedStore {
     }
 
     public static var containerURL: URL {
+        #if os(Linux)
+        // Linux: `$XDG_DATA_HOME/hangtime` (~/.local/share/hangtime), readable by scripts and other panels.
+        let env = ProcessInfo.processInfo.environment
+        let data = env["XDG_DATA_HOME"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/share")
+        let dir = data.appendingPathComponent("hangtime", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+        #else
         if let url = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupID) {
             return url
         }
@@ -15,6 +24,7 @@ public enum SharedStore {
             .appendingPathComponent("Hangtime", isDirectory: true)
         try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
         return base
+        #endif
     }
 
     public static var stateURL: URL { containerURL.appendingPathComponent("state.json") }

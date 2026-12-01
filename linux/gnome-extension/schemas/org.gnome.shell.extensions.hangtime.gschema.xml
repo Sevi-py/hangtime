@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.hangtime" path="/org/gnome/shell/extensions/hangtime/">
+
+    <!-- Top bar -->
+    <key name="panel-style" type="s">
+      <choices><choice value="per-provider"/><choice value="percent"/><choice value="rings"/><choice value="icon-only"/></choices>
+      <default>'per-provider'</default>
+      <summary>What the top bar shows</summary>
+    </key>
+    <key name="panel-window" type="s">
+      <choices><choice value="session"/><choice value="weekly"/><choice value="tightest"/></choices>
+      <default>'session'</default>
+      <summary>Which limit the top bar shows</summary>
+    </key>
+    <key name="panel-shows-reset-time" type="b">
+      <default>true</default>
+      <summary>Show the time until reset instead of 0% when a limit is used up</summary>
+    </key>
+    <key name="zero-when-blocked" type="b">
+      <default>true</default>
+      <summary>Show 0% when the session or weekly limit blocks everything</summary>
+    </key>
+    <key name="panel-box" type="s">
+      <choices><choice value="right"/><choice value="center"/><choice value="left"/></choices>
+      <default>'right'</default>
+      <summary>Where in the top bar Hangtime sits</summary>
+    </key>
+    <key name="hidden-in-panel" type="as">
+      <default>[]</default>
+      <summary>Providers that are in the menu but not in the top bar</summary>
+    </key>
+
+    <!-- Providers -->
+    <key name="disabled-providers" type="as">
+      <default>[]</default>
+      <summary>Providers that are hidden</summary>
+    </key>
+    <key name="provider-order" type="as">
+      <default>['claude', 'codex', 'grok', 'antigravity']</default>
+      <summary>Provider order</summary>
+    </key>
+    <key name="commands" type="a{ss}">
+      <default>{}</default>
+      <summary>Custom command per provider (e.g. a full path or `npx -y @openai/codex`)</summary>
+    </key>
+    <key name="claude-probe" type="b">
+      <default>true</default>
+      <summary>When Anthropic blocks usage checks, read Claude's limits off a one-token request</summary>
+    </key>
+    <key name="refresh-minutes" type="d">
+      <default>0</default>
+      <summary>Refresh interval in minutes (0 = as often as possible, every minute)</summary>
+    </key>
+
+    <!-- Menu -->
+    <key name="show-pace-marker" type="b"><default>true</default><summary>Even-pace marker on bars</summary></key>
+    <key name="color-by-provider" type="b"><default>true</default><summary>Color bars by provider instead of by how much is left</summary></key>
+    <key name="show-model-limits" type="b"><default>true</default><summary>Show model-specific and other limits</summary></key>
+    <key name="show-banked-resets" type="b"><default>true</default><summary>Show banked resets</summary></key>
+    <key name="confirm-before-redeem" type="b"><default>true</default><summary>Ask before using a banked reset</summary></key>
+    <key name="show-chart" type="b"><default>true</default><summary>Daily usage chart in the menu</summary></key>
+    <key name="show-heatmap" type="b"><default>true</default><summary>Activity heatmap in the menu</summary></key>
+    <key name="chart-days" type="i">
+      <range min="7" max="90"/>
+      <default>30</default>
+      <summary>Days in the chart</summary>
+    </key>
+    <key name="history-metric" type="s">
+      <choices><choice value="cost"/><choice value="tokens"/></choices>
+      <default>'cost'</default>
+      <summary>Chart cost or tokens</summary>
+    </key>
+    <key name="heatmap-palette" type="s">
+      <choices><choice value="violet"/><choice value="blue"/><choice value="orange"/><choice value="pink"/><choice value="teal"/><choice value="graphite"/></choices>
+      <default>'violet'</default>
+      <summary>Heatmap color</summary>
+    </key>
+    <key name="history-source" type="s">
+      <choices><choice value="automatic"/><choice value="t3code"/><choice value="cliLogs"/></choices>
+      <default>'automatic'</default>
+      <summary>Where usage history comes from</summary>
+    </key>
+    <key name="time-format" type="s">
+      <choices><choice value="system"/><choice value="h12"/><choice value="h24"/></choices>
+      <default>'system'</default>
+      <summary>Time format</summary>
+    </key>
+    <key name="date-format" type="s">
+      <choices><choice value="system"/><choice value="numeric"/><choice value="long"/><choice value="iso"/></choices>
+      <default>'system'</default>
+      <summary>Date format</summary>
+    </key>
+    <key name="reset-display" type="s">
+      <choices><choice value="relative"/><choice value="absolute"/><choice value="both"/></choices>
+      <default>'relative'</default>
+      <summary>Show reset times as a countdown, a date and time, or both</summary>
+    </key>
+
+    <!-- Notifications -->
+    <key name="notify-when-any-limit-resets" type="b"><default>false</default><summary>Notify when any used-up limit resets</summary></key>
+    <key name="low-threshold-alerts" type="b"><default>false</default><summary>Notify when a limit runs low</summary></key>
+    <key name="low-threshold" type="d">
+      <range min="0.01" max="0.9"/>
+      <default>0.1</default>
+      <summary>"Runs low" threshold (fraction left)</summary>
+    </key>
+    <key name="notify-reset-expiry" type="b"><default>false</default><summary>Notify a day before a banked reset expires</summary></key>
+    <key name="notify-logged-out" type="b"><default>false</default><summary>Notify when a CLI gets signed out</summary></key>
+
+    <!-- Advanced -->
+    <key name="daemon-path" type="s">
+      <default>''</default>
+      <summary>Path to hangtimed (empty = the one bundled with the extension, then $PATH)</summary>
+    </key>
+    <key name="demo-mode" type="b">
+      <default>false</default>
+      <summary>Show made-up data (for trying Hangtime out and for screenshots)</summary>
+    </key>
+
+    <!-- Written by the extension for the preferences window; not user settings. -->
+    <key name="daemon-info" type="s">
+      <default>'{}'</default>
+      <summary>Status shared with the preferences window (JSON)</summary>
+    </key>
+    <key name="t3-request" type="s">
+      <default>''</default>
+      <summary>T3 Code access request from the preferences window</summary>
+    </key>
+  </schema>
+</schemalist>

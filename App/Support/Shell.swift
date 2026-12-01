@@ -33,12 +33,26 @@ actor Shell {
         "/opt/homebrew/bin", "/usr/local/bin", "\(home)/.npm-global/bin", "\(home)/Library/pnpm",
         "\(home)/.bun/bin", "\(home)/.volta/bin", "\(home)/.cargo/bin", "\(home)/.deno/bin",
         "\(home)/.yarn/bin", "\(home)/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin",
+    ] + linuxDirs
+
+    #if os(Linux)
+    /// Where Linux package managers put CLIs (Linuxbrew, Snap, Flatpak exports, pnpm, npm's user prefix).
+    static let linuxDirs: [String] = [
+        "\(home)/.local/share/pnpm", "\(home)/.npm/bin", "\(home)/.linuxbrew/bin", "/home/linuxbrew/.linuxbrew/bin",
+        "/snap/bin", "\(home)/.local/share/flatpak/exports/bin", "/var/lib/flatpak/exports/bin",
     ]
+    #else
+    static let linuxDirs: [String] = []
+    #endif
 
     func path() async -> String {
         if let cachedPath { return cachedPath }
         var dirs: [String] = []
+        #if os(Linux)
+        let shell = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/bash"
+        #else
         let shell = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
+        #endif
         // -l -i so that .zshrc additions (nvm, pnpm, …) are included. Markers isolate noisy rc output.
         if let r = try? await Self.run(shell, ["-l", "-i", "-c", "echo __HR_PATH__${PATH}__HR_END__"],
                                        env: ["TERM": "dumb"], timeout: 8),
@@ -170,6 +184,65 @@ final class LockedFlag: @unchecked Sendable {
     func set() { lock.lock(); v = true; lock.unlock() }
     var value: Bool { lock.lock(); defer { lock.unlock() }; return v }
 }
+
+#if os(Linux)
+/// Linux replacements for the macOS-only bits (NSWorkspace, Terminal.app, the Keychain).
+enum Platform {
+    /// Opens a URL in the default browser.
+    static func open(_ url: URL) async {
+        for opener in [["xdg-open"], ["gio", "open"]] {
+            guard let (exe, _) = await Shell.shared.resolve(opener[0]) else { continue }
+            if (try? spawnDetached(exe, Array(opener.dropFirst()) + [url.absoluteString], env: await Shell.shared.environment())) != nil {
+                return
+            }
+        }
+    }
+
+    /// Starts a process without waiting for it (terminals, browsers).
+    @discardableResult
+    static func spawnDetached(_ exe: String, _ args: [String], env: [String: String]? = nil) throws -> Process {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: exe)
+        p.arguments = args
+        if let env { p.environment = env }
+        p.currentDirectoryURL = FileManager.default.homeDirectoryForCurrentUser
+        p.standardInput = FileHandle.nullDevice
+        p.standardOutput = FileHandle.nullDevice
+        p.standardError = FileHandle.nullDevice
+        try p.run()
+        return p
+    }
+
+    /// Opens `command` in a new terminal window (for CLIs that can only sign in interactively).
+    /// Tries the freedesktop launcher first, then the usual GNOME terminals, then generic fallbacks.
+    static func runInTerminal(_ command: String) async -> Bool {
+        let env = await Shell.shared.environment()
+        let script = "\(command); echo; echo 'You can close this window.'; read -r _"
+        let candidates: [(String, [String])] = [
+            ("xdg-terminal-exec", ["sh", "-c", script]),
+            ("ptyxis", ["--new-window", "--", "sh", "-c", script]),
+            ("kgx", ["--", "sh", "-c", script]),
+            ("gnome-terminal", ["--", "sh", "-c", script]),
+            ("konsole", ["-e", "sh", "-c", script]),
+            ("x-terminal-emulator", ["-e", "sh", "-c", script]),
+            ("xterm", ["-e", "sh", "-c", script]),
+        ]
+        for (name, args) in candidates {
+            guard let (exe, _) = await Shell.shared.resolve(name) else { continue }
+            if (try? spawnDetached(exe, args, env: env)) != nil { return true }
+        }
+        return false
+    }
+
+    /// Reads a secret from the Secret Service (GNOME Keyring, KWallet) with `secret-tool` from libsecret.
+    static func secretLookup(_ attributes: [String: String]) async -> String? {
+        guard let (exe, _) = await Shell.shared.resolve("secret-tool") else { return nil }
+        let args = ["lookup"] + attributes.sorted { $0.key < $1.key }.flatMap { [$0.key, $0.value] }
+        guard let r = try? await Shell.run(exe, args, timeout: 10), r.ok, !r.stdout.isEmpty else { return nil }
+        return r.stdout
+    }
+}
+#endif
 
 /// Lenient JSON helpers — the CLIs' payloads change over time, so we never decode strictly.
 enum JSON {

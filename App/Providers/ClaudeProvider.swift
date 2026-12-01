@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// Claude Code.
 ///
@@ -41,6 +44,7 @@ struct ClaudeProvider: UsageProvider {
 
     static func readCredentials() async -> Credentials? {
         var raw: String?
+        #if !os(Linux)
         // `security` created the item (Claude Code writes it with `security add-generic-password`),
         // so reading through the same tool doesn't trigger a Keychain prompt.
         if let r = try? await Shell.run("/usr/bin/security",
@@ -48,6 +52,8 @@ struct ClaudeProvider: UsageProvider {
                                         timeout: 10), r.ok {
             raw = r.stdout
         }
+        #endif
+        // On Linux, Claude Code keeps its login in `~/.claude/.credentials.json`.
         if raw == nil || JSON.object(raw!)?["claudeAiOauth"] == nil,
            let data = try? Data(contentsOf: configDir.appendingPathComponent(".credentials.json")) {
             raw = String(decoding: data, as: UTF8.self)

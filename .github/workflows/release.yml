@@ -136,3 +136,52 @@ jobs:
         run: |
           rm -f "$RUNNER_TEMP/AuthKey.p8" "$RUNNER_TEMP/tap_key"
           security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true
+
+  # GNOME extension zips, attached to the release the macOS job just published. Named hangtime-gnome-*.zip (lowercase),
+  # so the macOS updater, which looks for Hangtime*.zip, never picks them up.
+  linux:
+    name: Linux extension ${{ needs.check.outputs.version }} (${{ matrix.arch }})
+    needs: [check, release]
+    if: needs.check.outputs.release == 'true'
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: x86_64
+          - runner: ubuntu-24.04-arm
+            arch: aarch64
+    runs-on: ${{ matrix.runner }}
+    container: swift:6.2-noble
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - name: Tools
+        run: apt-get update -qq && apt-get install -y -qq zip curl libglib2.0-bin >/dev/null
+      - name: Install Swift's static Linux SDK
+        run: linux/tests/install-static-sdk.sh
+      - name: Build and package
+        run: linux/package.sh --static
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hangtime-gnome-${{ matrix.arch }}
+          path: dist/*.zip
+          retention-days: 14
+
+  linux-publish:
+    name: Attach Linux extension to ${{ needs.check.outputs.version }}
+    needs: [check, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: hangtime-gnome-*
+          merge-multiple: true
+          path: dist
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          cd dist
+          sha256sum hangtime-gnome-*.zip > SHA256SUMS-linux
+          gh release upload "v$VERSION" hangtime-gnome-*.zip SHA256SUMS-linux --clobber --repo "${{ github.repository }}"

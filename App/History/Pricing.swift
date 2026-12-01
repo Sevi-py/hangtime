@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// API-equivalent token prices (USD per token). Uses LiteLLM's public price list (the same source
 /// T3 Code and ccusage use), preferring T3 Code's cached copy, then our own cache, then a download.

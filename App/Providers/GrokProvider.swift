@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// xAI Grok CLI ("Grok Build"). Reads the CLI's login from `~/.grok/auth.json` and asks the same
 /// billing endpoint the CLI's `/usage` command uses. Grok plans currently expose a single
