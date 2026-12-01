@@ -1,6 +1,11 @@
+#if !os(Linux)
 import SwiftUI
 import AppKit
+#else
+import Foundation
+#endif
 
+#if !os(Linux)
 public extension ProviderID {
     var tint: Color {
         switch self {
@@ -31,6 +36,8 @@ public enum Theme {
         byProvider ? provider.tint : statusColor(remaining: window.remainingFraction)
     }
 }
+
+#endif
 
 public enum Fmt {
     public static func percent(_ fraction: Double) -> String {
@@ -93,6 +100,7 @@ public enum Fmt {
     }
 }
 
+#if !os(Linux)
 /// Heatmap colors (deliberately not GitHub green by default).
 public enum HeatmapPalette: String, CaseIterable, Identifiable, Sendable {
     case violet, blue, orange, pink, teal, graphite
@@ -112,6 +120,8 @@ public enum HeatmapPalette: String, CaseIterable, Identifiable, Sendable {
         HeatmapPalette(rawValue: SharedStore.defaults.string(forKey: SharedStore.Key.heatmapPalette) ?? "") ?? .violet
     }
 }
+
+#endif
 
 public extension String {
     /// "Expires 12 Dec" → "expires 12 Dec" (only the first letter, so month names keep their case).

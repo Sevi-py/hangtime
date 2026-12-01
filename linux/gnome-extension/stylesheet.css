@@ -1,0 +1,275 @@
+/* Hangtime: top bar item and menu. Colors are relative to the shell theme's text color where possible,
+   so the menu works with both the dark and the light shell style. */
+
+/* Top bar */
+.hangtime-panel-box {
+  spacing: 8px;
+}
+
+.hangtime-panel-pair {
+  spacing: 4px;
+}
+
+.hangtime-panel-logo {
+  icon-size: 14px;
+}
+
+.hangtime-panel-icon {
+  padding: 0;
+}
+
+.hangtime-panel-label {
+  font-feature-settings: "tnum";
+  font-weight: 500;
+}
+
+.hangtime-panel-warn {
+  icon-size: 12px;
+}
+
+.hangtime-ring {
+  margin: 0 1px;
+}
+
+/* Menu */
+.hangtime-menu .popup-menu-content {
+  padding-top: 6px;
+}
+
+.hangtime-header {
+  width: 360px;
+  padding: 6px 14px 2px 14px;
+  spacing: 8px;
+}
+
+.hangtime-title {
+  font-weight: bold;
+}
+
+.hangtime-content {
+  width: 360px;
+  padding-bottom: 4px;
+}
+
+.hangtime-section {
+  padding: 12px 14px;
+  spacing: 10px;
+}
+
+.hangtime-divider {
+  height: 1px;
+  margin: 0 14px;
+  background-color: rgba(127, 127, 127, 0.22);
+}
+
+.hangtime-provider-head {
+  spacing: 8px;
+}
+
+.hangtime-provider-name {
+  font-weight: bold;
+}
+
+.hangtime-pill {
+  font-size: 0.75em;
+  font-weight: 500;
+  padding: 1px 7px;
+  border-radius: 99px;
+  background-color: rgba(127, 127, 127, 0.22);
+}
+
+.hangtime-window {
+  spacing: 3px;
+}
+
+.hangtime-window-title {
+  font-weight: 500;
+}
+
+.hangtime-window-left {
+  font-feature-settings: "tnum";
+}
+
+.hangtime-caption-row {
+  spacing: 8px;
+}
+
+.hangtime-caption {
+  font-size: 0.82em;
+}
+
+.hangtime-small {
+  font-size: 0.72em;
+}
+
+.hangtime-dim {
+  color: rgba(127, 127, 127, 1);
+}
+
+.hangtime-strong {
+  font-weight: bold;
+}
+
+.hangtime-center {
+  text-align: center;
+}
+
+.hangtime-warning {
+  color: #ff7800;
+}
+
+.hangtime-critical {
+  color: #e62d42;
+  font-weight: 500;
+}
+
+/* -st-accent-color exists since GNOME 47; the first value is the fallback for 46. */
+.hangtime-accent {
+  color: #3584e4;
+  color: -st-accent-color;
+}
+
+.hangtime-row {
+  spacing: 6px;
+}
+
+.hangtime-pace {
+  spacing: 4px;
+}
+
+.hangtime-alert {
+  spacing: 6px;
+}
+
+.hangtime-link {
+  padding: 2px 0;
+  border-radius: 6px;
+}
+
+.hangtime-link:hover .hangtime-dim,
+.hangtime-link:focus .hangtime-dim {
+  color: rgba(160, 160, 160, 1);
+}
+
+.hangtime-icon-button {
+  padding: 3px;
+  border-radius: 99px;
+}
+
+.hangtime-icon-button:hover {
+  background-color: rgba(127, 127, 127, 0.2);
+}
+
+/* Buttons inside the menu: compact versions of the shell's buttons. */
+.hangtime-button {
+  padding: 4px 12px;
+  font-size: 0.85em;
+  min-height: 0;
+  border-radius: 99px;
+}
+
+.hangtime-suggested {
+  background-color: #3584e4;
+  background-color: -st-accent-color;
+  color: #ffffff;
+  color: -st-accent-fg-color;
+}
+
+.hangtime-destructive {
+  background-color: #e66100;
+  color: #ffffff;
+}
+
+.hangtime-actions {
+  spacing: 4px;
+}
+
+.hangtime-banner {
+  spacing: 10px;
+  padding: 10px;
+  border-radius: 10px;
+  background-color: rgba(255, 120, 0, 0.12);
+}
+
+.hangtime-resets {
+  spacing: 6px;
+  padding-top: 2px;
+}
+
+.hangtime-reset-card {
+  spacing: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background-color: rgba(127, 127, 127, 0.12);
+}
+
+.hangtime-empty {
+  padding: 24px 20px;
+  spacing: 8px;
+}
+
+.hangtime-empty-title {
+  font-weight: bold;
+  text-align: center;
+}
+
+.hangtime-problem {
+  spacing: 4px;
+}
+
+.hangtime-toast {
+  width: 360px;
+  spacing: 8px;
+  padding: 8px 14px;
+  background-color: rgba(53, 132, 228, 0.12);
+}
+
+.hangtime-toast-icon {
+  icon-size: 14px;
+}
+
+/* History */
+.hangtime-stats {
+  spacing: 20px;
+}
+
+.hangtime-stat {
+  font-weight: bold;
+  font-feature-settings: "tnum";
+}
+
+.hangtime-segmented {
+  border-radius: 99px;
+  background-color: rgba(127, 127, 127, 0.16);
+  padding: 2px;
+}
+
+.hangtime-segment {
+  font-size: 0.78em;
+  padding: 2px 10px;
+  border-radius: 99px;
+}
+
+.hangtime-segment:checked {
+  background-color: rgba(127, 127, 127, 0.38);
+  font-weight: bold;
+}
+
+.hangtime-segment:hover {
+  background-color: rgba(127, 127, 127, 0.26);
+}
+
+.hangtime-legend {
+  spacing: 5px;
+}
+
+.hangtime-legend-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 4px;
+  margin-left: 6px;
+}
+
+.hangtime-placeholder {
+  padding: 18px 0;
+}

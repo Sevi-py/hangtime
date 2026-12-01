@@ -1,0 +1,9 @@
+{
+  "uuid": "hangtime@sevi-py.github.io",
+  "name": "Hangtime",
+  "description": "See how much of your AI coding subscriptions you have left (Claude Code, Codex, Grok CLI, Antigravity), right in the top bar.\n\nNeeds the bundled hangtimed backend; install from https://github.com/Sevi-py/hangtime",
+  "url": "https://github.com/Sevi-py/hangtime",
+  "settings-schema": "org.gnome.shell.extensions.hangtime",
+  "shell-version": ["46", "47", "48", "49", "50", "51"],
+  "version-name": "dev"
+}

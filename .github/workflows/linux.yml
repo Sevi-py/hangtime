@@ -1,0 +1,92 @@
+name: Linux
+
+# Builds the GNOME extension's backend (hangtimed) from the shared provider code and checks the extension.
+on:
+  push:
+    branches: [main]
+    paths: ["Package.swift", "App/Providers/**", "App/History/**", "App/Support/Shell.swift", "Shared/**", "linux/**",
+            ".github/workflows/linux.yml"]
+  pull_request:
+    paths: ["Package.swift", "App/Providers/**", "App/History/**", "App/Support/Shell.swift", "Shared/**", "linux/**",
+            ".github/workflows/linux.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: linux-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  hangtimed:
+    name: hangtimed (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: x86_64
+          - runner: ubuntu-24.04-arm
+            arch: aarch64
+    runs-on: ${{ matrix.runner }}
+    container: swift:6.2-noble
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Tools
+        run: apt-get update -qq && apt-get install -y -qq zip curl libglib2.0-bin python3 >/dev/null
+
+      - name: Install Swift's static Linux SDK
+        run: linux/tests/install-static-sdk.sh
+
+      - name: Build and package
+        run: linux/package.sh --static
+
+      - name: Smoke test
+        run: |
+          set -euo pipefail
+          STAGE=$(mktemp -d)/ext
+          linux/package.sh --static --stage "$STAGE" >/dev/null
+          BIN="$STAGE/bin/hangtimed"
+          file "$BIN" || true
+          "$BIN" --version
+          # Demo mode: settings in, state with all four providers out.
+          (printf '{"cmd":"settings"}\n'; sleep 6) | timeout 30 "$BIN" --demo > demo.jsonl
+          python3 - <<'PY'
+          import json
+          states = [json.loads(l) for l in open("demo.jsonl") if l.strip()]
+          last = [s for s in states if s.get("type") == "state"][-1]
+          assert last["visible"] == ["claude", "codex", "grok", "antigravity"], last["visible"]
+          assert all(p["snapshot"]["status"] == "ok" for p in last["providers"]), last["providers"]
+          assert len(last["history"]["days"]) > 300
+          print("demo state ok:", len(states), "messages")
+          PY
+          # Real mode without any CLI installed: must find nothing and not crash.
+          timeout 60 "$BIN" dump --history > dump.json
+          python3 -c 'import json; d = json.load(open("dump.json")); assert all(not p["installed"] for p in d["providers"]); print("dump ok")'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hangtime-gnome-${{ matrix.arch }}
+          path: dist/*.zip
+          retention-days: 14
+
+  extension:
+    name: Extension checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Schema
+        run: sudo apt-get install -y -qq libglib2.0-bin >/dev/null && glib-compile-schemas --strict --dry-run linux/gnome-extension/schemas
+      - name: Lint
+        run: npx -y eslint@9 --no-config-lookup -c linux/tests/eslint.config.mjs 'linux/**/*.js' 'linux/**/*.mjs'
+      - name: Logic tests
+        run: node --import ./linux/tests/gi-stub.mjs linux/tests/logic.test.mjs
+      - name: Scripts
+        run: bash -n linux/install.sh linux/package.sh linux/tests/install-static-sdk.sh

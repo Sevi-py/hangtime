@@ -219,9 +219,23 @@ actor LocalLogHistory {
 
     private static func contains(_ p: UnsafePointer<UInt8>, _ len: Int, _ needle: [UInt8]) -> Bool {
         guard len >= needle.count else { return false }
+        #if os(Linux)
+        // memmem is a GNU extension that Glibc's Swift module doesn't always expose: memchr for the first byte + memcmp.
+        guard let first = needle.first else { return true }
+        var i = 0
+        let last = len - needle.count
+        while i <= last {
+            guard let hit = memchr(p + i, Int32(first), last - i + 1) else { return false }
+            let at = UnsafeRawPointer(hit).assumingMemoryBound(to: UInt8.self) - p
+            if needle.withUnsafeBufferPointer({ memcmp(p + at, $0.baseAddress, needle.count) }) == 0 { return true }
+            i = at + 1
+        }
+        return false
+        #else
         return needle.withUnsafeBufferPointer { n in
             memmem(p, len, n.baseAddress, n.count) != nil
         }
+        #endif
     }
 
     private static func handle(line: Data, provider: ProviderID, rec: inout FileRecord) {

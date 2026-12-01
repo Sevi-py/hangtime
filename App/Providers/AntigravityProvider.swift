@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// Google Antigravity CLI (`agy`). The CLI keeps its Google OAuth token in the Keychain (service `gemini`,
 /// account `antigravity`, written by go-keyring through `/usr/bin/security`, so reading it the same way
@@ -11,10 +14,16 @@ struct AntigravityProvider: UsageProvider {
     struct Auth { var token: String; var expiresAt: Date?; var email: String? }
 
     static func readAuth() async -> Auth? {
+        #if os(Linux)
+        // go-keyring stores it in the Secret Service with these attributes (GNOME Keyring on GNOME).
+        guard let stored = await Platform.secretLookup(["service": "gemini", "username": "antigravity"]) else { return nil }
+        var raw = stored.trimmingCharacters(in: .whitespacesAndNewlines)
+        #else
         guard let r = try? await Shell.run("/usr/bin/security",
                                            ["find-generic-password", "-s", "gemini", "-a", "antigravity", "-w"],
                                            timeout: 10), r.ok else { return nil }
         var raw = r.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+        #endif
         if raw.hasPrefix("go-keyring-base64:"),
            let d = Data(base64Encoded: String(raw.dropFirst("go-keyring-base64:".count))) {
             raw = String(decoding: d, as: UTF8.self)
@@ -182,7 +191,15 @@ struct AntigravityProvider: UsageProvider {
         req.setValue("Bearer \(auth.token)", forHTTPHeaderField: "Authorization")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         // Without an Antigravity user agent the backend treats the call as a legacy Gemini Code Assist client.
+        #if os(Linux)
+        #if arch(arm64)
+        req.setValue("antigravity/\(version ?? "1.0.0") linux/arm64", forHTTPHeaderField: "User-Agent")
+        #else
+        req.setValue("antigravity/\(version ?? "1.0.0") linux/amd64", forHTTPHeaderField: "User-Agent")
+        #endif
+        #else
         req.setValue("antigravity/\(version ?? "1.0.0") darwin/arm64", forHTTPHeaderField: "User-Agent")
+        #endif
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, resp) = try await URLSession.shared.data(for: req)
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
@@ -197,9 +214,15 @@ struct AntigravityProvider: UsageProvider {
 
     func login(command: String) async throws {
         // The CLI only signs in from its interactive UI, so hand it a terminal.
+        #if os(Linux)
+        guard await Platform.runInTerminal(command) else {
+            throw ShellError.failed("Couldn't open a terminal. Run `\(command)` in a terminal and sign in.")
+        }
+        #else
         let script = "tell application \"Terminal\" to do script \"\(command.replacingOccurrences(of: "\"", with: "\\\""))\""
         _ = try? await Shell.run("/usr/bin/osascript", ["-e", script, "-e", "tell application \"Terminal\" to activate"],
                                  timeout: 15)
+        #endif
         for _ in 0..<120 {
             try await Task.sleep(for: .seconds(5))
             if await Self.readAuth() != nil { return }

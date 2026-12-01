@@ -57,3 +57,16 @@ Then commit and push to `origin main` (the remote is https://github.com/Sevi-py/
   would look like first launches.
 - Don't change the bundle IDs (`app.hangtime.mac*`), the app group, Keychain services or cache paths: users would
   lose their settings and placed widgets.
+
+## Linux (GNOME)
+
+- `linux/gnome-extension/` is a GNOME Shell extension (GJS, GNOME 46+); `linux/hangtimed/` plus the shared provider
+  and history sources (listed in `Package.swift`) build the `hangtimed` backend with SwiftPM. Details in
+  `linux/README.md`.
+- Shared sources stay macOS-first: put Linux behavior behind `#if os(Linux)` and leave the macOS code paths as they
+  are. After touching shared files, check both `swift build` (backend) and the Xcode build.
+- `swift build` works on macOS too, for quick checks. Don't run the macOS-built `hangtimed` against Claude without a
+  reason: it shares `~/Library/Caches/app.hangtime/claude-usage.json` with the app but not its backoff state.
+- Linux zips are named `hangtime-gnome-*.zip`. Never name a release asset `Hangtime*.zip` besides the macOS app:
+  the macOS updater picks the first one.
+
