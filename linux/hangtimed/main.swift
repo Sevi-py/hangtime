@@ -61,6 +61,7 @@ if ProcessInfo.processInfo.environment["URLSessionCertificateAuthorityInfoFile"]
 }
 #endif
 
+DefaultsStore.enabled = !args.contains("--demo")
 DefaultsStore.load()
 
 if args.first == "dump" {

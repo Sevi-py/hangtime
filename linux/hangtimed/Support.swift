@@ -50,10 +50,12 @@ enum DefaultsStore {
 
     private static let lock = NSLock()
     nonisolated(unsafe) private static var lastWritten: Data?
+    /// Off in demo mode, so made-up numbers never arm real alerts or touch Claude's backoff state.
+    nonisolated(unsafe) static var enabled = true
 
     static func load() {
         #if os(Linux)
-        guard let data = try? Data(contentsOf: url),
+        guard enabled, let data = try? Data(contentsOf: url),
               let dict = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else { return }
         for key in keys {
             if let v = dict[key] { UserDefaults.standard.set(v, forKey: key) }
@@ -64,6 +66,7 @@ enum DefaultsStore {
 
     static func save() {
         #if os(Linux)
+        guard enabled else { return }
         var dict: [String: Any] = [:]
         for key in keys {
             if let v = UserDefaults.standard.object(forKey: key) { dict[key] = v }

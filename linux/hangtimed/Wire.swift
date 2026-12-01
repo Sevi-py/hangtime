@@ -91,8 +91,8 @@ enum Wire {
         ]
     }
 
-    static func t3(installed: Bool, access: T3AccessState) -> [String: Any] {
-        var out: [String: Any] = ["installed": installed]
+    static func t3(installed: Bool, cli: Bool, access: T3AccessState) -> [String: Any] {
+        var out: [String: Any] = ["installed": installed, "cli": cli]
         switch access {
         case .unknown: out["state"] = "unknown"
         case .notInstalled: out["state"] = "notInstalled"

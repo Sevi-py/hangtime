@@ -226,8 +226,8 @@ actor LocalLogHistory {
         let last = len - needle.count
         while i <= last {
             guard let hit = memchr(p + i, Int32(first), last - i + 1) else { return false }
-            let at = UnsafeRawPointer(hit).assumingMemoryBound(to: UInt8.self) - p
-            if needle.withUnsafeBufferPointer({ memcmp(p + at, $0.baseAddress, needle.count) }) == 0 { return true }
+            let at = UnsafeRawPointer(p).distance(to: UnsafeRawPointer(hit))
+            if needle.withUnsafeBufferPointer({ memcmp(p + at, $0.baseAddress!, needle.count) }) == 0 { return true }
             i = at + 1
         }
         return false
@@ -324,8 +324,12 @@ enum HistoryLoader {
                      commands: [ProviderID: String]) async -> UsageHistory {
         if preference != .cliLogs, T3CodeHistory.isInstalled {
             do {
-                let days = try await T3CodeHistory.load()
-                return UsageHistory(days: days.filter { providers.contains($0.provider) }, source: .t3code)
+                let days = try await T3CodeHistory.load().filter { providers.contains($0.provider) }
+                // T3 Code returns nothing until it may read the CLIs' logs itself (its `accessRequests`);
+                // Automatic then reads them directly instead of showing an empty history.
+                if !days.isEmpty || preference == .t3code {
+                    return UsageHistory(days: days, source: .t3code)
+                }
             } catch {
                 if preference == .t3code {
                     NSLog("Hangtime: T3 Code history unavailable: \(error.localizedDescription)")

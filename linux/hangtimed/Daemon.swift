@@ -61,6 +61,7 @@ actor Daemon {
     private var history = UsageHistory() { didSet { historyWire = Wire.history(history) } }
     private var historyWire = Wire.history(UsageHistory())
     private var t3Installed = false
+    private var t3CLI = false
     private var t3Access = T3AccessState.unknown
     private var isRefreshing = false
     private var isLoadingHistory = false
@@ -202,6 +203,7 @@ actor Daemon {
         }
         for (p, state) in found { install[p] = state }
         t3Installed = T3CodeHistory.isInstalled
+        t3CLI = await Shell.shared.resolve("t3") != nil
     }
 
     func refreshAll(includeHistory: Bool, forceDetect: Bool) async {
@@ -327,6 +329,7 @@ actor Daemon {
     private func refreshT3Access() async {
         guard !demo else { return }
         t3Installed = T3CodeHistory.isInstalled
+        t3CLI = await Shell.shared.resolve("t3") != nil
         t3Access = await T3CodeHistory.accessState()
         publish()
     }
@@ -390,7 +393,7 @@ actor Daemon {
             "visible": visible.map(\.rawValue),
             "armed": Array(notifier.armed.keys).sorted(),
             "history": historyWire,
-            "t3": Wire.t3(installed: t3Installed, access: t3Access),
+            "t3": Wire.t3(installed: t3Installed, cli: t3CLI, access: t3Access),
         ])
     }
 
