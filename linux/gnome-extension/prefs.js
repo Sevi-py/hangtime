@@ -93,12 +93,12 @@ export default class HangtimePreferences extends ExtensionPreferences {
         bar.add(comboRow(s, 'panel-box', 'Position', [['right', 'Right'], ['center', 'Center'], ['left', 'Left']]));
         page.add(bar);
 
-        const refresh = group('Updates');
+        const refresh = group('Updates',
+            'Claude is checked at most every 5 minutes either way: Anthropic limits how often its usage can be read.');
         refresh.add(comboRow(s, 'refresh-minutes', 'Refresh', [
             [0, 'As often as possible'], [2, 'Every 2 minutes'], [5, 'Every 5 minutes'], [10, 'Every 10 minutes'],
             [15, 'Every 15 minutes'], [30, 'Every 30 minutes'],
-        ], "Claude is checked at most every 5 minutes either way: Anthropic limits how often its usage can be read.",
-        {type: 'd'}));
+        ], '', {type: 'd'}));
         page.add(refresh);
 
         const fmt = group('Dates and Times');
@@ -325,13 +325,17 @@ export default class HangtimePreferences extends ExtensionPreferences {
             const fmt = unix => GLib.DateTime.new_from_unix_local(Math.floor(unix)).format('%x');
             const map = {
                 notInstalled: ['T3 Code isn\'t installed', null],
+                noCLI: ['Needs T3 Code\'s t3 command. Install it with: npm install -g t3', null],
+                demo: ['Not available in demo mode', null],
                 none: ['Not connected', 'grant'],
                 revoked: ['Turned off', 'grant'],
                 invalid: ['The session was revoked in T3 Code', 'grant'],
                 granted: [`Connected${i.t3?.expires ? ` · renews before ${fmt(i.t3.expires)}` : ''}`, 'revoke'],
                 unknown: ['Waiting for Hangtime…', null],
             };
-            const [text, act] = map[st] ?? map.unknown;
+            const key = i.demo ? 'demo'
+                : i.t3?.installed && i.t3?.cli === false && !['granted', 'invalid'].includes(st) ? 'noCLI' : st;
+            const [text, act] = map[key] ?? map.unknown;
             row.subtitle = i.busyT3 ? 'Working…' : text;
             action = act ?? 'grant';
             btn.label = act === 'revoke' ? 'Disconnect' : 'Connect';

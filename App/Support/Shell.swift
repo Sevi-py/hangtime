@@ -59,6 +59,10 @@ actor Shell {
            let s = r.stdout.range(of: "__HR_PATH__"), let e = r.stdout.range(of: "__HR_END__") {
             dirs = r.stdout[s.upperBound..<e.lowerBound].split(separator: ":").map(String.init)
         }
+        #if os(Linux)
+        // GNOME Shell's own PATH (systemd's user environment) can have dirs the login shell doesn't add.
+        dirs += (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").map(String.init)
+        #endif
         // nvm installs: add every node version's bin.
         let nvm = "\(Self.home)/.nvm/versions/node"
         if let versions = try? FileManager.default.contentsOfDirectory(atPath: nvm) {

@@ -207,7 +207,8 @@ class HangtimeIndicator extends PanelMenu.Button {
         const icon = name => new St.Icon({gicon: this._ctl.icon(name), style_class: 'system-status-icon hangtime-panel-icon'});
 
         if (items.length === 0 || style === 'icon-only') {
-            this._panelBox.add_child(anyProblem && items.length > 0 ? warn() : icon('gauge-symbolic'));
+            const daemonDown = !!this._ctl.daemonStatus?.error;
+            this._panelBox.add_child(anyProblem && (items.length > 0 || daemonDown) ? warn() : icon('gauge-symbolic'));
         } else if (style === 'percent') {
             this._panelBox.add_child(icon('gauge-symbolic'));
             const ws = items.filter(i => i.w);
@@ -341,6 +342,15 @@ class HangtimeIndicator extends PanelMenu.Button {
         b.add_child(row);
         b.add_child(label(error, 'hangtime-dim hangtime-caption', {wrap: true}));
         return b;
+    }
+
+    /** Whether the menu has a dark background (its text color is light). */
+    _isDark() {
+        try {
+            return Draw.isDark(Draw.foreground(this.menu.box));
+        } catch {
+            return true;
+        }
     }
 
     _glyph(p, size) {
@@ -498,7 +508,7 @@ class HangtimeIndicator extends PanelMenu.Button {
         text.add_child(label(`${M.PROVIDERS[p].short} CLI isn't logged in.`, 'hangtime-dim hangtime-caption'));
         b.add_child(text);
         const signing = busy.has(`login.${p}`);
-        const btn = button(signing ? 'Signing In…' : 'Sign In…', 'hangtime-suggested', () => {
+        const btn = button(signing ? 'Signing In…' : 'Sign In', 'hangtime-suggested', () => {
             if (!signing)
                 this._ctl.send({cmd: 'login', provider: p});
         });
@@ -513,10 +523,9 @@ class HangtimeIndicator extends PanelMenu.Button {
         const f = this._ctl.formatter;
         const outer = box(true, {style_class: 'hangtime-resets'});
         const count = snap.availableResetCount;
-        const head = box(false, {style_class: 'hangtime-row'});
+        const head = box(false, {style_class: 'hangtime-row', x_expand: true});
         const resetIcon = new St.Icon({gicon: this._ctl.icon('reset-symbolic'), icon_size: 15});
-        const t = M.tint(p, true);
-        resetIcon.style = `color: ${rgbCss(t)};`;
+        resetIcon.style = `color: ${rgbCss(M.tint(p, this._isDark()))};`;
         head.add_child(resetIcon);
         head.add_child(label(`${count} banked reset${count === 1 ? '' : 's'}`, 'hangtime-strong'));
         const soonest = Math.min(...snap.bankedResets.map(r => r.expiresAt ?? Infinity));
@@ -529,7 +538,8 @@ class HangtimeIndicator extends PanelMenu.Button {
         const expanded = this._expandedResets.has(p);
         head.add_child(new St.Icon({icon_name: expanded ? 'pan-down-symbolic' : 'pan-end-symbolic', icon_size: 12,
             style_class: 'hangtime-dim'}));
-        const toggle = new St.Button({child: head, style_class: 'hangtime-link', x_expand: true, can_focus: true});
+        const toggle = new St.Button({child: head, style_class: 'hangtime-link', x_expand: true, can_focus: true,
+            x_align: Clutter.ActorAlign.FILL});
         toggle.connect('clicked', () => {
             if (this._expandedResets.has(p))
                 this._expandedResets.delete(p);
@@ -657,7 +667,7 @@ class HangtimeIndicator extends PanelMenu.Button {
                 const legend = new St.BoxLayout({style_class: 'hangtime-legend'});
                 for (const sr of series) {
                     const dot = new St.Widget({style_class: 'hangtime-legend-dot', y_align: Clutter.ActorAlign.CENTER});
-                    dot.style = `background-color: ${rgbCss(M.tint(sr.p, true))};`;
+                    dot.style = `background-color: ${rgbCss(M.tint(sr.p, this._isDark()))};`;
                     legend.add_child(dot);
                     legend.add_child(label(M.PROVIDERS[sr.p].short, 'hangtime-dim hangtime-small'));
                 }
