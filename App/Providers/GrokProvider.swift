@@ -19,11 +19,25 @@ struct GrokProvider: UsageProvider {
 
     struct Auth { var token: String; var expiresAt: Date?; var email: String? }
 
-    static func readAuth() -> Auth? {
+    /// Entries of `auth.json`, keyed by issuer (e.g. "https://auth.x.ai::<client>", or "cursor::session" for a
+    /// Cursor login in Grok 2.x).
+    private static func authEntries() -> [String: [String: Any]] {
         guard let data = try? Data(contentsOf: home.appendingPathComponent("auth.json")),
-              let obj = JSON.object(data) else { return nil }
-        // Keyed by issuer (e.g. "https://auth.x.ai::<client>"); take the freshest entry with a token.
-        let entries = obj.values.compactMap { $0 as? [String: Any] }
+              let obj = JSON.object(data) else { return [:] }
+        return obj.compactMapValues { $0 as? [String: Any] }
+    }
+
+    static func hasLogin() -> Bool {
+        authEntries().values.contains { (JSON.string($0["key"]) ?? JSON.string($0["access_token"]) ?? "").isEmpty == false }
+    }
+
+    /// The xAI login, for the billing API Grok 1.x uses. A Cursor session's token isn't accepted there.
+    static func readAuth() -> Auth? {
+        let entries = authEntries()
+            .filter { key, e in
+                !key.hasPrefix("cursor::") && !(JSON.string(e["oidc_issuer"]) ?? "").contains("cursor.com")
+            }
+            .values
             .compactMap { e -> Auth? in
                 guard let key = JSON.string(e["key"]) ?? JSON.string(e["access_token"]), !key.isEmpty else { return nil }
                 return Auth(token: key, expiresAt: JSON.date(e["expires_at"]), email: JSON.string(e["email"]))
@@ -33,6 +47,10 @@ struct GrokProvider: UsageProvider {
 
     func fetch(command: String) async -> ProviderSnapshot {
         let version = await cliVersion(command: command)
+        // Grok 2.x can sign in with xAI or with Cursor, and reports usage for either through `grok usage --json`.
+        if let major = version?.split(separator: ".").first.flatMap({ Int($0) }), major >= 2 {
+            return await fetchViaCLI(command: command, version: version)
+        }
         var snap = ProviderSnapshot(provider: id, status: .ok, cliVersion: version)
         guard var auth = Self.readAuth() else {
             return ProviderSnapshot(provider: id, status: .loggedOut, cliVersion: version)
@@ -91,6 +109,68 @@ struct GrokProvider: UsageProvider {
         return snap
     }
 
+    /// Grok 2.x: `grok whoami --format json` for the account, `grok usage --json` for the plan's limit. The CLI
+    /// refreshes its own tokens on the way.
+    private func fetchViaCLI(command: String, version: String?) async -> ProviderSnapshot {
+        async let whoamiRun = try? Shell.shared.runCLI(command, ["whoami", "--format", "json"], timeout: 30)
+        async let usageRun = try? Shell.shared.runCLI(command, ["usage", "--json"], timeout: 45)
+        let (whoami, usage) = await (whoamiRun, usageRun)
+
+        let me = whoami.flatMap { JSON.object($0.stdout) }
+        if let me, (me["isAuthenticated"] as? Bool) == false {
+            return ProviderSnapshot(provider: id, status: .loggedOut, cliVersion: version)
+        }
+        if me == nil, !Self.hasLogin() {
+            return ProviderSnapshot(provider: id, status: .loggedOut, cliVersion: version)
+        }
+        var snap = ProviderSnapshot(provider: id, status: .ok, cliVersion: version)
+        snap.account = JSON.string((me?["userInfo"] as? [String: Any])?["email"])
+
+        guard let usage, usage.ok, let obj = JSON.object(usage.stdout) else {
+            let out = ((usage?.stderr ?? "") + (usage?.stdout ?? "")).lowercased()
+            if out.contains("not logged in") || out.contains("sign in") || out.contains("unauthenticated") {
+                return ProviderSnapshot(provider: id, status: .loggedOut, cliVersion: version)
+            }
+            let tail = ((usage?.stderr ?? "") + (usage?.stdout ?? "")).split(separator: "\n").last.map(String.init)
+            snap.status = .error("Couldn't load Grok usage" + (tail.map { ": \($0)" } ?? "."))
+            return snap
+        }
+        snap.plan = JSON.string(obj["plan"])
+
+        switch JSON.string(obj["status"]) ?? "ok" {
+        case "ok":
+            let period = JSON.string(obj["period"])?.lowercased()
+            let (kind, title, duration): (WindowKind, String, TimeInterval?) = switch period {
+            case "weekly": (.weekly, "Weekly", 7 * 86400)
+            case "monthly": (.other, "Monthly", nil)
+            default: (.other, "Plan usage", nil)
+            }
+            if let used = JSON.double(obj["usedPercent"]) {
+                snap.windows.append(UsageWindow(id: "credits", kind: kind, title: title, usedFraction: used / 100,
+                                                resetsAt: JSON.date(obj["resetsAt"]), duration: duration))
+            }
+            if let payg = obj["payAsYouGo"] as? [String: Any] {
+                switch JSON.string(payg["mode"]) {
+                case "limited":
+                    if let cap = JSON.double(payg["limitCents"]), cap > 0 {
+                        let used = JSON.double(payg["usedCents"]) ?? 0
+                        snap.windows.append(UsageWindow(id: "ondemand", kind: .other, title: "On-demand usage",
+                                                        usedFraction: used / cap, resetsAt: JSON.date(obj["resetsAt"]),
+                                                        duration: duration))
+                    }
+                case "unlimited": snap.notes.append("On-demand usage: no limit")
+                default: break
+                }
+            }
+        case "managedByTeam": snap.notes.append("Usage limits are managed by your team.")
+        case "apiKey": snap.notes.append("Signed in with an API key: billed per token, no plan limit.")
+        case "modelEndpoint", "selfMetered": snap.notes.append("Uses your own model endpoint: no plan limit.")
+        case "noBillingData": snap.notes.append("No billing data available.")
+        default: break
+        }
+        return snap
+    }
+
     enum GrokError: LocalizedError {
         case unauthorized, http(Int)
         var errorDescription: String? {
@@ -121,7 +201,7 @@ struct GrokProvider: UsageProvider {
     func login(command: String) async throws {
         // `grok login` opens the browser and listens on 127.0.0.1 for the callback.
         let r = try await Shell.shared.runCLI(command, ["login"], timeout: 600, keepStdinOpen: true)
-        if r.ok, Self.readAuth() != nil { return }
+        if r.ok, Self.hasLogin() { return }
         if r.timedOut { throw ShellError.failed("Sign-in timed out.") }
         let tail = (r.stdout + r.stderr).split(separator: "\n").suffix(2).joined(separator: " ")
         throw ShellError.failed(tail.isEmpty ? "Sign-in didn't complete." : tail)
