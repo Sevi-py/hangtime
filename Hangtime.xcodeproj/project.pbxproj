@@ -36,6 +36,7 @@
 		8D2C869C716CA26A1941DCDC /* UsageControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7287994E4C9FF60B9C665E3 /* UsageControls.swift */; };
 		92B231993252558C5F4EE05B /* LocalLogHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACA1327DB84E7351438F347C /* LocalLogHistory.swift */; };
 		9D5235210273E56CB3E6EECA /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 922635A850A769A0295EC81C /* Models.swift */; };
+		9DB1A6768030CF71412C5720 /* libzstd in Frameworks */ = {isa = PBXBuildFile; productRef = 80AEFD7474799AD0A36028FC /* libzstd */; };
 		9E7266111C92941EDD21A0B0 /* T3CodeHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1EF77D3DB2B2D098B29419EA /* T3CodeHistory.swift */; };
 		A3FCC0E51A945655801FC931 /* MenuContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4709DEDEE06DFC443EA78070 /* MenuContentView.swift */; };
 		ADD8B9D178E897F84F47F2DB /* UsageWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC471FE60F0C0253623474D1 /* UsageWidgets.swift */; };
@@ -125,6 +126,14 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		0390903B964B4CBF6623BEFA /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9DB1A6768030CF71412C5720 /* libzstd in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		38355CD16CD0B1BEA1F210E8 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -288,6 +297,7 @@
 			buildPhases = (
 				51F2AC46D36D0328DEAA7B44 /* Sources */,
 				0A5783D5AECF5D3F4B09745C /* Resources */,
+				0390903B964B4CBF6623BEFA /* Frameworks */,
 				18865584AC47FA593F9A20A3 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
@@ -297,6 +307,7 @@
 			);
 			name = Hangtime;
 			packageProductDependencies = (
+				80AEFD7474799AD0A36028FC /* libzstd */,
 			);
 			productName = Hangtime;
 			productReference = 39BC53A8EB6541BB95D6843C /* Hangtime.app */;
@@ -349,6 +360,9 @@
 			);
 			mainGroup = 1F24B76F81717F2A4740ABCE;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				C0A8037A18D466F59ADF1A68 /* XCRemoteSwiftPackageReference "zstd" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 7B3ADECB3A1C70C18906094C /* Products */;
 			projectDirPath = "";
@@ -680,6 +694,25 @@
 			defaultConfigurationName = Debug;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		C0A8037A18D466F59ADF1A68 /* XCRemoteSwiftPackageReference "zstd" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/facebook/zstd";
+			requirement = {
+				kind = exactVersion;
+				version = 1.5.7;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		80AEFD7474799AD0A36028FC /* libzstd */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C0A8037A18D466F59ADF1A68 /* XCRemoteSwiftPackageReference "zstd" */;
+			productName = libzstd;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = EE89B92E9F23894342E0BEF4 /* Project object */;
 }

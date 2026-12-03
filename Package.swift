@@ -41,9 +41,14 @@ let package = Package(
     products: [
         .executable(name: "hangtimed", targets: ["hangtimed"]),
     ],
+    dependencies: [
+        // Codex compresses finished session logs (`.jsonl.zst`).
+        .package(url: "https://github.com/facebook/zstd", exact: "1.5.7"),
+    ],
     targets: [
         .executableTarget(
             name: "hangtimed",
+            dependencies: [.product(name: "libzstd", package: "zstd")],
             path: ".",
             exclude: excluded,
             sources: sources

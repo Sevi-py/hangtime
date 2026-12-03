@@ -391,8 +391,7 @@ struct BankedResetsSection: View {
                             confirming = nil
                             Task { await model.redeem(provider, reset: r) }
                         }
-                        .buttonStyle(.borderedProminent)
-                        .tint(.orange)
+                        .buttonStyle(SolidButtonStyle(color: .orange))
                     }
                     .controlSize(.small)
                 } else {
@@ -492,5 +491,23 @@ struct ToastBar: View {
             try? await Task.sleep(for: .seconds(8))
             dismiss()
         }
+    }
+}
+
+/// A filled button that keeps its solid color and white label. In the menu bar panel, `.borderedProminent`
+/// with a tint gets washed out to a pale fill that the white label disappears into.
+struct SolidButtonStyle: ButtonStyle {
+    var color: Color
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.callout.weight(.semibold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 3)
+            .background(color.opacity(configuration.isPressed ? 0.75 : 1), in: Capsule())
+            .opacity(isEnabled ? 1 : 0.5)
+            .contentShape(Capsule())
     }
 }

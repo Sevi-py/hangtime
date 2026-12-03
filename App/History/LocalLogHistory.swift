@@ -1,7 +1,9 @@
 import Foundation
+import libzstd
 
 /// Fallback history source: parses the CLIs' own session logs.
 /// Files are append-only, so we remember how far we got in each file and only parse new bytes.
+/// Codex compresses finished sessions (`.jsonl.zst`); those are read whole, and only again when they change.
 actor LocalLogHistory {
     static let shared = LocalLogHistory()
 
@@ -147,7 +149,8 @@ actor LocalLogHistory {
                                                       options: [.skipsHiddenFiles]) else { return [] }
         var out: [(URL, Date, Int)] = []
         while let url = en.nextObject() as? URL {
-            guard url.lastPathComponent.hasSuffix(suffix) else { continue }
+            let name = url.lastPathComponent
+            guard name.hasSuffix(suffix) || name.hasSuffix(suffix + ".zst") else { continue }
             let vals = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
             let mtime = vals?.contentModificationDate ?? .distantPast
             guard mtime > cutoff else { continue }
@@ -179,9 +182,14 @@ actor LocalLogHistory {
     }
 
     static func parse(path: String, provider: ProviderID, mtime: Double, size: Int, previous: FileRecord?) -> FileRecord? {
-        guard let data = try? Data(contentsOf: URL(fileURLWithPath: path), options: .alwaysMapped) else { return previous }
+        guard var data = try? Data(contentsOf: URL(fileURLWithPath: path), options: .alwaysMapped) else { return previous }
+        let compressed = path.hasSuffix(".zst")
+        if compressed {
+            guard let plain = zstdDecompress(data) else { return previous }
+            data = plain
+        }
         var rec: FileRecord
-        if let previous, previous.offset <= data.count, previous.provider == provider {
+        if !compressed, let previous, previous.offset <= data.count, previous.provider == provider {
             rec = previous
         } else {
             rec = FileRecord(provider: provider, offset: 0, mtime: mtime, entries: [])
@@ -211,10 +219,34 @@ actor LocalLogHistory {
                 lastNewline = start
             }
         }
-        rec.offset = lastNewline
+        // A compressed file can't be resumed: its offset is the file size, so it's skipped until it changes.
+        rec.offset = compressed ? size : lastNewline
         rec.mtime = mtime
-        _ = size
         return rec
+    }
+
+    /// Decompresses a whole zstd file (one or more frames, content size not required in the header).
+    static func zstdDecompress(_ src: Data) -> Data? {
+        guard let ds = ZSTD_createDStream() else { return nil }
+        defer { ZSTD_freeDStream(ds) }
+        var out = Data()
+        var buf = [UInt8](repeating: 0, count: ZSTD_DStreamOutSize())
+        return src.withUnsafeBytes { (s: UnsafeRawBufferPointer) -> Data? in
+            var input = ZSTD_inBuffer(src: s.baseAddress, size: s.count, pos: 0)
+            while true {
+                var produced = 0
+                let r = buf.withUnsafeMutableBytes { b -> Int in
+                    var output = ZSTD_outBuffer(dst: b.baseAddress, size: b.count, pos: 0)
+                    let r = ZSTD_decompressStream(ds, &output, &input)
+                    produced = output.pos
+                    return r
+                }
+                if ZSTD_isError(r) != 0 { return out.isEmpty ? nil : out }
+                out.append(contentsOf: buf[0..<produced])
+                // Done once all input is consumed and the decoder had no more output to flush.
+                if input.pos >= input.size && produced < buf.count { return out }
+            }
+        }
     }
 
     private static func contains(_ p: UnsafePointer<UInt8>, _ len: Int, _ needle: [UInt8]) -> Bool {
