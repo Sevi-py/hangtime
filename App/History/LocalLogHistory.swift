@@ -324,16 +324,17 @@ enum HistoryLoader {
                      commands: [ProviderID: String]) async -> UsageHistory {
         if preference != .cliLogs, T3CodeHistory.isInstalled {
             do {
-                let days = try await T3CodeHistory.load()
-                #if os(Linux)
-                // T3 Code returns nothing until it may read the CLIs' logs itself (its `accessRequests`);
-                // Automatic then reads them directly instead of showing an empty history.
-                if days.contains(where: { providers.contains($0.provider) }) || preference == .t3code {
-                    return UsageHistory(days: days.filter { providers.contains($0.provider) }, source: .t3code)
+                let t3 = try await T3CodeHistory.load()
+                // T3 Code reads a CLI's logs only after the user allowed it in T3 Code (its `accessRequests`).
+                // Automatic reads those CLIs' logs directly instead of showing an empty history for them.
+                let viaT3 = preference == .t3code ? providers : providers.filter { !t3.needsAccess.contains($0) }
+                if !viaT3.isEmpty {
+                    let fromT3 = t3.days.filter { viaT3.contains($0.provider) }
+                    let rest = providers.filter { !viaT3.contains($0) }
+                    let local = rest.isEmpty ? [] : await LocalLogHistory.shared.load(providers: rest)
+                    let source: HistorySource = fromT3.isEmpty && !local.isEmpty ? .cliLogs : .t3code
+                    return UsageHistory(days: fromT3 + local, source: source)
                 }
-                #else
-                return UsageHistory(days: days.filter { providers.contains($0.provider) }, source: .t3code)
-                #endif
             } catch {
                 if preference == .t3code {
                     NSLog("Hangtime: T3 Code history unavailable: \(error.localizedDescription)")

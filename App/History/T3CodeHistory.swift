@@ -161,7 +161,14 @@ enum T3CodeHistory {
 
     // MARK: Query
 
-    static func load(days: Int = 366) async throws -> [DailyUsage] {
+    /// What T3 Code returned: usage for the providers it reads, and the providers it won't read until the user
+    /// grants it access in T3 Code (its `accessRequests`).
+    struct Summary {
+        var days: [DailyUsage]
+        var needsAccess: Set<ProviderID>
+    }
+
+    static func load(days: Int = 366) async throws -> Summary {
         guard !revokedByUser else { throw T3Error.noToken("Access was turned off in Settings") }
         guard let url = endpoint() else { throw T3Error.notRunning }
         var token = storedToken()
@@ -183,7 +190,7 @@ enum T3CodeHistory {
         }
     }
 
-    private static func summary(url: URL, token: String, days: Int) async throws -> [DailyUsage] {
+    private static func summary(url: URL, token: String, days: Int) async throws -> Summary {
         var req = URLRequest(url: url, timeoutInterval: 60)
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         let task = URLSession.shared.webSocketTask(with: req)
@@ -244,18 +251,21 @@ enum T3CodeHistory {
         return String(decoding: d, as: UTF8.self).prefix(300).description
     }
 
-    static func parse(_ summary: [String: Any]) async -> [DailyUsage] {
+    private static func provider(_ raw: String?) -> ProviderID? {
+        switch raw?.lowercased() {
+        case let s? where s.contains("claude"): .claude
+        case let s? where s.contains("codex"): .codex
+        case let s? where s.contains("grok"): .grok
+        case let s? where s.contains("antigravity") || s.contains("agy"): .antigravity
+        default: nil
+        }
+    }
+
+    static func parse(_ summary: [String: Any]) async -> Summary {
+        let needsAccess = Set(((summary["accessRequests"] as? [[String: Any]]) ?? []).compactMap { provider(JSON.string($0["provider"])) })
         var out: [String: DailyUsage] = [:]
         for b in (summary["buckets"] as? [[String: Any]]) ?? [] {
-            guard let dayRaw = JSON.string(b["day"]), let provRaw = JSON.string(b["provider"]) else { continue }
-            let provider: ProviderID
-            switch provRaw.lowercased() {
-            case let s where s.contains("claude"): provider = .claude
-            case let s where s.contains("codex"): provider = .codex
-            case let s where s.contains("grok"): provider = .grok
-            case let s where s.contains("antigravity") || s.contains("agy"): provider = .antigravity
-            default: continue
-            }
+            guard let dayRaw = JSON.string(b["day"]), let provider = provider(JSON.string(b["provider"])) else { continue }
             let t = (b["totals"] as? [String: Any]) ?? [:]
             let model = JSON.string(b["model"])
             let key = "\(dayRaw)|\(provider.rawValue)|\(model ?? "")"
@@ -267,6 +277,6 @@ enum T3CodeHistory {
             if let c = JSON.double(b["costUsd"]) { d.costUSD = (d.costUSD ?? 0) + c }
             out[key] = d
         }
-        return Array(out.values)
+        return Summary(days: Array(out.values), needsAccess: needsAccess)
     }
 }
