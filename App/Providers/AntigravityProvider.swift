@@ -5,8 +5,9 @@ import FoundationNetworking
 
 /// Google Antigravity CLI (`agy`). The CLI keeps its Google OAuth token in the Keychain (service `gemini`,
 /// account `antigravity`, written by go-keyring through `/usr/bin/security`, so reading it the same way
-/// doesn't prompt). Quotas come from the same Cloud Code endpoint the CLI calls on start-up
-/// (`v1internal:fetchAvailableModels`), which reports a `remainingFraction` and `resetTime` per model.
+/// doesn't prompt). Quotas come from the Cloud Code endpoint behind the CLI's usage screen
+/// (`v1internal:retrieveUserQuotaSummary`): groups of models sharing weekly / 5-hour limits. Falls back to
+/// the per-model `quotaInfo` from `v1internal:fetchAvailableModels`.
 struct AntigravityProvider: UsageProvider {
     let id = ProviderID.antigravity
     private static let api = URL(string: "https://daily-cloudcode-pa.googleapis.com/v1internal:")!
@@ -50,17 +51,9 @@ struct AntigravityProvider: UsageProvider {
         }
         snap.account = auth.email
 
-        do {
-            let models = try await post("fetchAvailableModels", body: [:], auth: auth, version: version)
-            snap.windows = Self.windows(from: models)
-        } catch AGError.unauthorized {
-            return ProviderSnapshot(provider: id, status: .loggedOut, cliVersion: version)
-        } catch {
-            snap.status = .error("Couldn't load Antigravity quotas: \(error.localizedDescription)")
-        }
-
         let meta: [String: Any] = ["metadata": ["ideType": "ANTIGRAVITY", "pluginType": "GEMINI"]]
-        if let load = try? await post("loadCodeAssist", body: meta, auth: auth, version: version) {
+        let load = try? await post("loadCodeAssist", body: meta, auth: auth, version: version)
+        if let load {
             let tier = (load["paidTier"] as? [String: Any]) ?? (load["currentTier"] as? [String: Any])
             let tid = (JSON.string(tier?["id"]) ?? "").lowercased()
             if tid.contains("free") || tid.isEmpty {
@@ -73,10 +66,77 @@ struct AntigravityProvider: UsageProvider {
                 snap.plan = JSON.string(tier?["name"])?.replacingOccurrences(of: "Antigravity ", with: "")
             }
         }
+
+        do {
+            // The grouped limits the CLI's usage screen shows (Gemini models, Claude & GPT models).
+            let project = JSON.string(load?["cloudaicompanionProject"])
+                ?? JSON.string((load?["cloudaicompanionProject"] as? [String: Any])?["id"])
+            var body: [String: Any] = [:]
+            if let project { body["project"] = project }
+            if let summary = try? await post("retrieveUserQuotaSummary", body: body, auth: auth, version: version),
+               case let w = Self.summaryWindows(from: summary), !w.isEmpty {
+                snap.windows = w
+            } else {
+                // Older backends: per-model quotas only.
+                let models = try await post("fetchAvailableModels", body: [:], auth: auth, version: version)
+                snap.windows = Self.windows(from: models)
+            }
+        } catch AGError.unauthorized {
+            return ProviderSnapshot(provider: id, status: .loggedOut, cliVersion: version)
+        } catch {
+            snap.status = .error("Couldn't load Antigravity quotas: \(error.localizedDescription)")
+        }
         return snap
     }
 
     // MARK: Quota mapping
+
+    /// Maps `retrieveUserQuotaSummary` (groups of models that share limits, each with weekly / 5-hour buckets).
+    /// The first group (Gemini) gets the headline session/weekly kinds; the other groups are independent, so
+    /// they're model-scoped and never block the headline limits.
+    static func summaryWindows(from resp: [String: Any], now: Date = .now) -> [UsageWindow] {
+        var out: [UsageWindow] = []
+        for (gi, group) in ((resp["groups"] as? [[String: Any]]) ?? []).enumerated() {
+            let name = groupName(JSON.string(group["displayName"]) ?? "Models")
+            for b in (group["buckets"] as? [[String: Any]]) ?? [] {
+                if (b["disabled"] as? Bool) == true { continue }
+                // proto3 JSON omits zero values, so a missing fraction means "used up".
+                let remaining = JSON.double(b["remainingFraction"]) ?? 0
+                let reset = JSON.date(b["resetTime"])
+                let window = (JSON.string(b["window"]) ?? "").lowercased()
+                let duration: TimeInterval?
+                switch window {
+                case "weekly", "7d", "week": duration = 7 * 86_400
+                case "daily", "24h", "1d", "day": duration = 86_400
+                case "5h": duration = 5 * 3600
+                default:
+                    if let h = Double(window.dropLast()), window.hasSuffix("h") { duration = h * 3600 }
+                    else { duration = reset.map { r in
+                        let l = r.timeIntervalSince(now)
+                        return l <= 5 * 3600 + 120 ? 5 * 3600 : l <= 86_400 + 120 ? 86_400 : 7 * 86_400
+                    } }
+                }
+                let span = duration.map { $0 >= 7 * 86_400 ? "Weekly" : $0 >= 86_400 ? "Daily"
+                    : "Session (\(Int(($0 / 3600).rounded()))h)" } ?? "Quota"
+                let kind: WindowKind = gi > 0 ? .model : (duration ?? 0) >= 7 * 86_400 ? .weekly : .session
+                let id = JSON.string(b["bucketId"]) ?? "\(gi).\(window)"
+                out.append(UsageWindow(id: "agy.\(id)", kind: kind, title: "\(span) · \(name)", scope: name,
+                                       usedFraction: 1 - remaining, resetsAt: reset, duration: duration))
+            }
+        }
+        // Only one headline of each kind.
+        var used = Set<WindowKind>()
+        for i in out.indices where out[i].kind != .model && !used.insert(out[i].kind).inserted { out[i].kind = .model }
+        return out
+    }
+
+    /// "Gemini Models" → "Gemini"; "Claude and GPT models" → "Claude & GPT".
+    static func groupName(_ s: String) -> String {
+        var n = s.replacingOccurrences(of: #"\s+models?$"#, with: "", options: [.regularExpression, .caseInsensitive])
+        n = n.replacingOccurrences(of: " and ", with: " & ")
+        return n.isEmpty ? s : n
+    }
+
 
     private struct Group {
         var name: String

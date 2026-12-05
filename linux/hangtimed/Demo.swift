@@ -50,9 +50,11 @@ enum Demo {
         case .antigravity:
             s.plan = "pro"
             s.windows = [
-                w("agy.Gemini 3 Pro", .session, "Session (5h) · Gemini 3 Pro", scope: "Gemini 3 Pro", used: 0.4,
-                  resetsIn: 3 * 3600, duration: 5 * 3600),
-                w("agy.thirdparty", .model, "Session (5h) · Claude & GPT", scope: "Claude & GPT", used: 0.1,
+                w("agy.gemini-weekly", .weekly, "Weekly · Gemini", scope: "Gemini", used: 0.4,
+                  resetsIn: 3 * 86400, duration: 7 * 86400),
+                w("agy.3p-weekly", .model, "Weekly · Claude & GPT", scope: "Claude & GPT", used: 0.2,
+                  resetsIn: 5 * 86400, duration: 7 * 86400),
+                w("agy.3p-5h", .model, "Session (5h) · Claude & GPT", scope: "Claude & GPT", used: 0.1,
                   resetsIn: 4 * 3600, duration: 5 * 3600),
             ]
         }
