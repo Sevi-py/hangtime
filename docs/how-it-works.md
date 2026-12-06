@@ -10,7 +10,7 @@ for your limits the same way the CLI does, and keeps everything on your Mac.
 | Claude Code | The CLI's own login: Keychain item `Claude Code-credentials` (read with `/usr/bin/security`), falling back to `~/.claude/.credentials.json` | `GET api.anthropic.com/api/oauth/usage`, the same endpoint as `/usage` | `cedar_ember` grants → `POST /api/organizations/{org}/reset_rate_limits`, plus the weekly "reset 5-hour limit" allowance |
 | Codex | Handled by the CLI | `codex app-server` → `account/rateLimits/read` (JSON-RPC) | `account/rateLimitResetCredit/consume` |
 | Grok | `~/.grok/auth.json` | `GET cli-chat-proxy.grok.com/v1/billing?format=credits` | — |
-| Antigravity (`agy`) | The CLI's login: Keychain item `gemini` / `antigravity` (read with `/usr/bin/security`) | `POST daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary` (model groups with weekly / 5-hour limits; falls back to `fetchAvailableModels` per-model `quotaInfo`) | — |
+| Antigravity (`agy`) | The CLI's login: Keychain item `gemini` / `antigravity` (read with `/usr/bin/security`) | `agy -p /quota --output-format json`, else `POST daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary` (model groups with weekly / 5-hour limits; falls back to `fetchAvailableModels` per-model `quotaInfo`) | — |
 
 Redeeming a banked reset always asks for confirmation first.
 

@@ -5,9 +5,10 @@ import FoundationNetworking
 
 /// Google Antigravity CLI (`agy`). The CLI keeps its Google OAuth token in the Keychain (service `gemini`,
 /// account `antigravity`, written by go-keyring through `/usr/bin/security`, so reading it the same way
-/// doesn't prompt). Quotas come from the Cloud Code endpoint behind the CLI's usage screen
-/// (`v1internal:retrieveUserQuotaSummary`): groups of models sharing weekly / 5-hour limits. Falls back to
-/// the per-model `quotaInfo` from `v1internal:fetchAvailableModels`.
+/// doesn't prompt). Quotas come from the CLI's `/quota` command (`agy -p /quota --output-format json`), the same
+/// data as its usage screen: groups of models sharing weekly / 5-hour limits. Without it, they come from the
+/// Cloud Code endpoint behind it (`v1internal:retrieveUserQuotaSummary`), topped up with Gemini's per-model
+/// `quotaInfo` from `v1internal:fetchAvailableModels` when the summary leaves Gemini out.
 struct AntigravityProvider: UsageProvider {
     let id = ProviderID.antigravity
     private static let api = URL(string: "https://daily-cloudcode-pa.googleapis.com/v1internal:")!
@@ -73,7 +74,14 @@ struct AntigravityProvider: UsageProvider {
                 ?? JSON.string((load?["cloudaicompanionProject"] as? [String: Any])?["id"])
             var body: [String: Any] = [:]
             if let project { body["project"] = project }
-            let summary = try? await post("retrieveUserQuotaSummary", body: body, auth: auth, version: version)
+            // The CLI's own `/quota` command is the most reliable source: the backend's summary leaves the Gemini
+            // group out for requests that don't come from the CLI (seen on Pro).
+            let summary: [String: Any]?
+            if let cli = await cliQuota(command: command) {
+                summary = cli
+            } else {
+                summary = try? await post("retrieveUserQuotaSummary", body: body, auth: auth, version: version)
+            }
             let grouped = summary.map { Self.summaryWindows(from: $0) } ?? []
             if !grouped.isEmpty, Self.summaryCoversGemini(summary ?? [:]) {
                 snap.windows = grouped
@@ -132,6 +140,34 @@ struct AntigravityProvider: UsageProvider {
             }
         }
         return withHeadlines(out)
+    }
+
+    /// Runs `agy -p /quota --output-format json` (no model turn, ~3 s) and converts its `command.data` to the
+    /// `retrieveUserQuotaSummary` shape. Nil when the CLI is too old for `/quota` or the call fails.
+    func cliQuota(command: String) async -> [String: Any]? {
+        guard let r = try? await Shell.shared.runCLI(command, ["-p", "/quota", "--output-format", "json"], timeout: 30),
+              r.ok, let obj = JSON.object(r.stdout) else { return nil }
+        return Self.summary(fromCLI: obj)
+    }
+
+    static func summary(fromCLI obj: [String: Any]) -> [String: Any]? {
+        guard let data = (obj["command"] as? [String: Any])?["data"] as? [String: Any],
+              let groups = data["groups"] as? [[String: Any]], !groups.isEmpty else { return nil }
+        let out: [[String: Any]] = groups.map { g in
+            let buckets: [[String: Any]] = ((g["buckets"] as? [[String: Any]]) ?? []).map { b in
+                var o: [String: Any] = [:]
+                o["bucketId"] = b["id"]
+                o["displayName"] = b["name"]
+                o["window"] = b["window"]
+                o["disabled"] = b["disabled"]
+                o["remainingFraction"] = b["remaining_fraction"]
+                // An unused bucket has no reset time; the CLI prints the zero date for it.
+                if let reset = JSON.date(b["reset_time"]), reset.timeIntervalSince1970 > 0 { o["resetTime"] = b["reset_time"] }
+                return o
+            }
+            return ["displayName": g["name"] ?? "", "description": g["description"] ?? "", "buckets": buckets]
+        }
+        return ["groups": out]
     }
 
     /// Whether any group of the summary is about the Gemini models.
