@@ -73,13 +73,20 @@ struct AntigravityProvider: UsageProvider {
                 ?? JSON.string((load?["cloudaicompanionProject"] as? [String: Any])?["id"])
             var body: [String: Any] = [:]
             if let project { body["project"] = project }
-            if let summary = try? await post("retrieveUserQuotaSummary", body: body, auth: auth, version: version),
-               case let w = Self.summaryWindows(from: summary), !w.isEmpty {
-                snap.windows = w
+            let summary = try? await post("retrieveUserQuotaSummary", body: body, auth: auth, version: version)
+            let grouped = summary.map { Self.summaryWindows(from: $0) } ?? []
+            if !grouped.isEmpty, Self.summaryCoversGemini(summary ?? [:]) {
+                snap.windows = grouped
             } else {
-                // Older backends: per-model quotas only.
-                let models = try await post("fetchAvailableModels", body: [:], auth: auth, version: version)
-                snap.windows = Self.windows(from: models)
+                // Paid tiers leave Gemini out of the summary (it only lists the Claude & GPT group); their Gemini
+                // limit is the per-model quota. Older backends have no summary at all.
+                let models = try await post("fetchAvailableModels", body: body, auth: auth, version: version)
+                if grouped.isEmpty {
+                    snap.windows = Self.windows(from: models)
+                } else {
+                    let gemini = Self.geminiWindow(from: models).map { [$0] } ?? []
+                    snap.windows = Self.withHeadlines(gemini + grouped.map { var w = $0; w.kind = .model; return w })
+                }
             }
         } catch AGError.unauthorized {
             return ProviderSnapshot(provider: id, status: .loggedOut, cliVersion: version)
@@ -124,8 +131,54 @@ struct AntigravityProvider: UsageProvider {
                                        usedFraction: 1 - remaining, resetsAt: reset, duration: duration))
             }
         }
-        // Only one headline of each kind.
-        var used = Set<WindowKind>()
+        return withHeadlines(out)
+    }
+
+    /// Whether any group of the summary is about the Gemini models.
+    static func summaryCoversGemini(_ resp: [String: Any]) -> Bool {
+        ((resp["groups"] as? [[String: Any]]) ?? []).contains { g in
+            let text = "\(JSON.string(g["displayName"]) ?? "") \(JSON.string(g["description"]) ?? "")"
+            return text.lowercased().contains("gemini")
+        }
+    }
+
+    /// One "Gemini" limit from the per-model quotas of the Gemini models the agent uses (the tiered flash / pro
+    /// models plus any Gemini model in the agent's model list): the tightest of them.
+    static func geminiWindow(from resp: [String: Any], now: Date = .now) -> UsageWindow? {
+        let models = (resp["models"] as? [String: [String: Any]]) ?? [:]
+        var ids: [String] = []
+        for (k, v) in (resp["tieredModelIds"] as? [String: Any]) ?? [:] where !k.lowercased().contains("lite") {
+            ids += (v as? [String]) ?? []
+        }
+        for sort in (resp["agentModelSorts"] as? [[String: Any]]) ?? [] {
+            for g in (sort["groups"] as? [[String: Any]]) ?? [] {
+                ids += ((g["modelIds"] as? [String]) ?? []).filter { $0.hasPrefix("gemini") }
+            }
+        }
+        var best: (remaining: Double, reset: Date?)?
+        for mid in Set(ids) {
+            guard let q = models[mid]?["quotaInfo"] as? [String: Any] else { continue }
+            let remaining = JSON.double(q["remainingFraction"]) ?? 0
+            let reset = JSON.date(q["resetTime"])
+            if best == nil || remaining < best!.remaining
+                || (remaining == best!.remaining && (reset ?? .distantPast) > (best!.reset ?? .distantPast)) {
+                best = (remaining, reset)
+            }
+        }
+        guard let best else { return nil }
+        let duration: TimeInterval? = best.reset.map { r in
+            let l = r.timeIntervalSince(now)
+            return l <= 5 * 3600 + 120 ? 5 * 3600 : l <= 86_400 + 120 ? 86_400 : 7 * 86_400
+        }
+        let span = duration.map { $0 >= 7 * 86_400 ? "Weekly" : $0 >= 86_400 ? "Daily" : "Session (5h)" } ?? "Quota"
+        let kind: WindowKind = (duration ?? 0) >= 7 * 86_400 ? .weekly : .session
+        return UsageWindow(id: "agy.gemini", kind: kind, title: "\(span) · Gemini", scope: "Gemini",
+                           usedFraction: 1 - best.remaining, resetsAt: best.reset, duration: duration)
+    }
+
+    /// Keeps only the first session and the first weekly limit as headlines; the rest become model-scoped.
+    static func withHeadlines(_ windows: [UsageWindow]) -> [UsageWindow] {
+        var out = windows, used = Set<WindowKind>()
         for i in out.indices where out[i].kind != .model && !used.insert(out[i].kind).inserted { out[i].kind = .model }
         return out
     }
