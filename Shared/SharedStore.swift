@@ -44,7 +44,58 @@ public enum SharedStore {
         encoder.dateEncodingStrategy = .secondsSince1970
         guard let data = try? encoder.encode(state) else { return }
         try? data.write(to: stateURL, options: .atomic)
+        #if !os(Linux)
+        saveLimits(state)
+        #endif
     }
+
+    #if !os(Linux)
+    /// macOS keeps other processes (e.g. launch agents) out of the app group container, so scripts get the bare
+    /// limits here: no account, plan, notes or history. On Linux `state.json` itself is readable.
+    public static var limitsURL: URL {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("app.hangtime/limits.json")
+    }
+
+    private struct Limits: Encodable {
+        struct Provider: Encodable {
+            var provider: ProviderID
+            /// False when signed out or when the last refresh failed; the windows are then the last known ones.
+            var ok: Bool
+            var readAt: Date
+            var windows: [Window]
+        }
+
+        struct Window: Encodable {
+            var id: String
+            var kind: WindowKind
+            var scope: String?
+            var usedFraction: Double
+            var resetsAt: Date?
+            var duration: TimeInterval?
+            var isStale: Bool
+        }
+
+        var updatedAt: Date
+        var providers: [Provider]
+    }
+
+    private static func saveLimits(_ state: SharedState) {
+        let providers = state.visibleSnapshots.map { s in
+            Limits.Provider(provider: s.provider, ok: s.status == .ok, readAt: s.dataAsOf ?? s.fetchedAt,
+                            windows: s.sortedWindows.map {
+                                Limits.Window(id: $0.id, kind: $0.kind, scope: $0.scope, usedFraction: $0.usedFraction,
+                                              resetsAt: $0.resetsAt, duration: $0.duration, isStale: $0.isStale ?? false)
+                            })
+        }
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .secondsSince1970
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        guard let data = try? encoder.encode(Limits(updatedAt: state.updatedAt, providers: providers)) else { return }
+        try? FileManager.default.createDirectory(at: limitsURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: limitsURL, options: .atomic)
+    }
+    #endif
 
     // Keys for group defaults shared with widgets.
     public enum Key {
