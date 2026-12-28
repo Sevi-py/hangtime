@@ -70,8 +70,9 @@ struct CodexProvider: UsageProvider {
         }
 
         for (limitId, b) in buckets {
-            if snap.plan == nil { snap.plan = JSON.string(b["planType"]) }
             let isMain = limitId == "codex"
+            // Comes with the live limits; the account's plan is the one saved at sign-in and can be outdated.
+            if let plan = JSON.string(b["planType"]), plan != "unknown", isMain || snap.plan == nil { snap.plan = plan }
             let scope: String? = isMain ? nil : (JSON.string(b["limitName"]) ?? JSON.string(b["normalModelSlug"]) ?? limitId)
             for slot in ["primary", "secondary", "tertiary"] {
                 guard let w = b[slot] as? [String: Any], let used = JSON.double(w["usedPercent"]) else { continue }

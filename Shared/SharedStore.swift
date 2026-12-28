@@ -51,7 +51,7 @@ public enum SharedStore {
 
     #if !os(Linux)
     /// macOS keeps other processes (e.g. launch agents) out of the app group container, so scripts get the bare
-    /// limits here: no account, plan, notes or history. On Linux `state.json` itself is readable.
+    /// limits and the plan here: no account, notes or history. On Linux `state.json` itself is readable.
     public static var limitsURL: URL {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("app.hangtime/limits.json")
@@ -62,6 +62,8 @@ public enum SharedStore {
             var provider: ProviderID
             /// False when signed out or when the last refresh failed; the windows are then the last known ones.
             var ok: Bool
+            /// As the provider names it, e.g. "max_5x", "prolite" or "free". Nil when unknown or signed out.
+            var plan: String?
             var readAt: Date
             var windows: [Window]
         }
@@ -82,7 +84,7 @@ public enum SharedStore {
 
     private static func saveLimits(_ state: SharedState) {
         let providers = state.visibleSnapshots.map { s in
-            Limits.Provider(provider: s.provider, ok: s.status == .ok, readAt: s.dataAsOf ?? s.fetchedAt,
+            Limits.Provider(provider: s.provider, ok: s.status == .ok, plan: s.plan, readAt: s.dataAsOf ?? s.fetchedAt,
                             windows: s.sortedWindows.map {
                                 Limits.Window(id: $0.id, kind: $0.kind, scope: $0.scope, usedFraction: $0.usedFraction,
                                               resetsAt: $0.resetsAt, duration: $0.duration, isStale: $0.isStale ?? false)

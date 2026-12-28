@@ -102,6 +102,8 @@ struct ClaudeProvider: UsageProvider {
             await nudgeCLIRefresh(command: command)
             creds = await Self.readCredentials() ?? creds
         }
+        // The CLI keeps the plan it saw at sign-in, which stays "Max" after a downgrade or when the subscription ends.
+        if let live = await livePlan(token: creds!.accessToken, version: version) { snap.plan = live }
 
         // Anthropic rate-limits this endpoint aggressively (per token). Respect Retry-After and never
         // poll more than every few minutes; serve the freshest cached body in between.
@@ -423,6 +425,26 @@ struct ClaudeProvider: UsageProvider {
             // Older backends / missing flags: retry plain.
             return try await get(Self.base.appendingPathComponent("api/oauth/usage"), token: token, version: version)
         }
+    }
+
+    /// The plan the account has right now, asked at most every 30 minutes (10 after a failure).
+    /// Nil when it isn't known; then the plan from sign-in is all there is.
+    private func livePlan(token: String, version: String?) async -> String? {
+        guard Self.cache.claimPlanSlot() else { return Self.cache.plan }
+        if let body = try? await get(Self.base.appendingPathComponent("api/oauth/profile"), token: token, version: version),
+           let plan = Self.plan(profile: body) {
+            Self.cache.storePlan(plan)
+        }
+        return Self.cache.plan
+    }
+
+    /// `organization_type` is "claude_max", "claude_pro", "claude_free", …; the size of Max is in the rate limit tier.
+    static func plan(profile: [String: Any]) -> String? {
+        guard let org = profile["organization"] as? [String: Any],
+              let type = JSON.string(org["organization_type"]), type.hasPrefix("claude_") else { return nil }
+        let plan = String(type.dropFirst("claude_".count))
+        guard plan == "max", let tier = JSON.string(org["rate_limit_tier"]) else { return plan }
+        return ["max_5x", "max_20x"].first { tier.contains($0) } ?? plan
     }
 
     private func get(_ url: URL, token: String, version: String?) async throws -> [String: Any] {
@@ -753,8 +775,24 @@ final class ClaudeCache: @unchecked Sendable {
 
     /// After a redeem/login we want fresh numbers, but never ignore a server backoff.
     func invalidate() async {
-        sync { at = nil; probeAttempt = nil; fableSkip = nil }
+        sync { at = nil; probeAttempt = nil; fableSkip = nil; livePlan = nil; nextPlanCheck = .distantPast }
         UserDefaults.standard.removeObject(forKey: "claude.fableSkipUntil")
+    }
+
+    // The live plan (see `livePlan`). An answer counts for 6 hours when later requests fail.
+    private var livePlan: (name: String, at: Date)?
+    private var nextPlanCheck = Date.distantPast
+
+    var plan: String? { sync { livePlan.flatMap { Date.now.timeIntervalSince($0.at) < 6 * 3600 ? $0.name : nil } } }
+    func claimPlanSlot() -> Bool {
+        sync {
+            guard nextPlanCheck <= .now else { return false }
+            nextPlanCheck = .now.addingTimeInterval(600)
+            return true
+        }
+    }
+    func storePlan(_ name: String) {
+        sync { livePlan = (name, .now); nextPlanCheck = .now.addingTimeInterval(1800) }
     }
 
     // Quota probe (fallback while the usage endpoint is blocked). Persisted so relaunches respect the interval.
